@@ -1150,6 +1150,10 @@ rect{animation-delay:.15s} line{animation-delay:.9s} path.a{animation-delay:1.2s
           if (typeof e.cover === 'string' && e.cover !== '') return true
           if (e.kind === 'demo') return true
           if (e.kind === 'tokens' && e.style) return true
+          // 带 swatch 的纯文字条目（个人主页范式等）有 CSS 图案海报卡，不该被当垃圾隐藏
+          if (e.swatch && typeof e.swatch === 'object') return true
+          // 个人主页范式 id 前缀兜底
+          if (typeof e.id === 'string' && (e.id.startsWith('fe-ph-paradigm-') || e.id.startsWith('fe-ph-cool-'))) return true
           return false
         }
 
