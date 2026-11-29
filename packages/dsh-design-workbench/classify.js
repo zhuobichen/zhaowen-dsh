@@ -29,6 +29,11 @@ export function classifyEntry(entry) {
   if (entry.layer === 'agent-paper' || (entry.kind === 'image' && Array.isArray(entry.tags) && entry.tags.indexOf('Agent') >= 0)) {
     return { nature: 'style', score: 99, why: ['Agent论文图片：纯视觉参考图'] }
   }
+  // 个人主页范式（方法论/酷炫抽象）：是视觉参考，强制归 style，
+  // 否则会被默认 scope=style 过滤（用户点「个人主页」只看到旧模板）。
+  if (typeof entry.id === 'string' && (entry.id.startsWith('fe-ph-paradigm-') || entry.id.startsWith('fe-ph-cool-'))) {
+    return { nature: 'style', score: 99, why: ['个人主页范式：视觉参考'] }
+  }
   let score = 0
   const why = []
 
