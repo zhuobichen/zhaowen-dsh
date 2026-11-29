@@ -2516,7 +2516,8 @@ const PERSONAL_HOME = [
     name: '个人主页五段式骨架（开发者向）',
     oneLine: 'Hero → 精选项目 → 关于/经历 → 技能栈 → 联系：identity → proof → action 的信息架构',
     source: 'codebegun / gitskins 实战指南',
-    tags: ['个人主页', '范式', '信息架构', '开发者'], kind: 'text',
+    tags: ['个人主页', '范式', '信息架构', '开发者'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-5section.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#f59e0b', pattern: 'grid' },
     bullets: [
       '五段骨架：Hero(名字+角色+一句话+CTA) → 精选项目(2-4个) → 关于 → 技能栈(关联真实项目) → 联系',
@@ -2536,7 +2537,8 @@ const PERSONAL_HOME = [
     name: 'WebGL Shader 炫光作品集（ awwwards 级）',
     oneLine: 'GLSL 流体扭曲/全息渐变 + GPU 万级粒子 + Bloom/色差后期 + 磁性光标 + 3D hover',
     source: 'MerigoDavi/portfolio（award-winning 风格）',
-    tags: ['个人主页', '酷炫', 'WebGL', 'Shader'], kind: 'text',
+    tags: ['个人主页', '酷炫', 'WebGL', 'Shader'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-webgl-shaders.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#a78bfa', pattern: 'rays' },
     bullets: [
       '自定义 GLSL：Fluid Distortion / Holographic / Particles 三种 shader',
@@ -2555,7 +2557,8 @@ const PERSONAL_HOME = [
     name: 'WebGL Dither 动态背景 + 滚动揭示（抽象）',
     oneLine: 'Three.js 渲染可交互 dither shader 背景 + 可拖拽标题滑块 + 逐词点亮 + 粘性叙事',
     source: 'cpt-kenvie/keai.cool',
-    tags: ['个人主页', '酷炫', '抽象', 'Dither'], kind: 'text',
+    tags: ['个人主页', '酷炫', '抽象', 'Dither'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-dither.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#a78bfa', pattern: 'rays' },
     bullets: [
       '首屏 WebGL Dither 背景：Three.js 渲染可交互动态着色器',
@@ -2611,7 +2614,8 @@ const PERSONAL_HOME = [
     name: '五世界切换式互动作品集（Astro+Three.js）',
     oneLine: '同一套内容映射成 5 个艺术方向不同的世界（Cosmic/Archipelago/Jianghu/Linework/Room）',
     source: 'qiuner/qiuner.github.io（191 stars）',
-    tags: ['个人主页', '抽象', '多世界', 'Astro'], kind: 'text',
+    tags: ['个人主页', '抽象', '多世界', 'Astro'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-fiveworlds.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#a78bfa', pattern: 'rays' },
     bullets: [
       '内容集中在单一核：项目/奖项/技能/时间线/链接都引用稳定作品集ID',
@@ -2649,7 +2653,8 @@ const PERSONAL_HOME = [
     name: '编辑式作品集范式（设计师向）',
     oneLine: '作品本身是产品：编辑式排版 + 衬线大标题 + 大量留白 + 项目为中心 + 手工感',
     source: 'Creative/Developer Page Templates · Portfolio Landing',
-    tags: ['个人主页', '范式', '编辑式', '设计师'], kind: 'text',
+    tags: ['个人主页', '范式', '编辑式', '设计师'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-editorial.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#f59e0b', pattern: 'grid' },
     bullets: [
       '五条原则：视觉叙事(作品集本身就是产品) / 编辑式排版(衬线大字+留白) / 项目为中心 / 手工感 / 性能',
@@ -2667,7 +2672,8 @@ const PERSONAL_HOME = [
     name: '个人主页书面设计规范（Style Spec）',
     oneLine: '锁定风格后先写一页规范：Token表/版式范式/交互规范/警戒线/Checklist——偏离先改规范再改代码',
     source: 'IcarusYe12138/Portfolio-site-by-IcarusYe · references/01-design-and-style.md',
-    tags: ['个人主页', '范式', '设计规范', '方法论'], kind: 'text',
+    tags: ['个人主页', '范式', '设计规范', '方法论'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-style-spec.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#f59e0b', pattern: 'grid' },
     bullets: [
       '方法论四步：找风格参考 → 锁定风格Demo → 写书面Style Spec → 按规范实现',
@@ -2686,7 +2692,8 @@ const PERSONAL_HOME = [
     name: '分层深度范式（给不同访客看不同层）',
     oneLine: '快速摘要给所有人扫读 + 技术读者可深入的路径——工程师看决策/创始人看结果/招聘看信号',
     source: 'DEV.to · Your GitHub Personal Page Is Losing You Opportunities',
-    tags: ['个人主页', '范式', '分层深度', 'GitHub'], kind: 'text',
+    tags: ['个人主页', '范式', '分层深度', 'GitHub'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/ph-layered.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#f59e0b', pattern: 'grid' },
     bullets: [
       '三类访客：资深工程师看架构思考、非技术创始人看成果、招聘90秒扫读——仓库列表服务不了任何一方',
