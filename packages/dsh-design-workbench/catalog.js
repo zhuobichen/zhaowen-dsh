@@ -2573,7 +2573,8 @@ const PERSONAL_HOME = [
     name: 'ASCII 后期 + 生成艺术 + 16k 粒子（极客抽象）',
     oneLine: '一个 WebGL context 贯穿全站：场景变 ASCII 字符画 + 手写折射 shader + 8 种生成艺术算法',
     source: 'Enzodiazzingaretti/portfolio（creative-coding/generative-art）',
-    tags: ['个人主页', '抽象', '生成艺术', 'ASCII'], kind: 'text',
+    tags: ['个人主页', '抽象', '生成艺术', 'ASCII'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/cool-ascii-generative.webp',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#a78bfa', pattern: 'rays' },
     bullets: [
       'HeroGlass：全站一个 WebGL context，Three.js 场景用两遍 ASCII 滤镜变成字符画（逐格平均→字形映射，按场景测黑白点）',
@@ -2591,7 +2592,8 @@ const PERSONAL_HOME = [
     name: '百万粒子叙事型作品集（WebGPU）',
     oneLine: '100万+ GPGPU 粒子随叙事变化 + AI 生成日记/语音，每次访问都不同',
     source: 'momentchan/drift（WebGPU showcase）',
-    tags: ['个人主页', '酷炫', '粒子', 'WebGPU', '叙事'], kind: 'text',
+    tags: ['个人主页', '酷炫', '粒子', 'WebGPU', '叙事'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/cool-particle-narrative.png',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#a78bfa', pattern: 'rays' },
     bullets: [
       'GPGPU 粒子模拟即叙事机器：粒子不是装饰，代表角色的精神状态',
@@ -2627,7 +2629,8 @@ const PERSONAL_HOME = [
     name: '3D WebGL + 玻璃拟态宇宙风作品集',
     oneLine: '全息 deck + Bento 传记 + RGB 悬浮 dock + 2K NASA 星球 3D + 磁性光标星空',
     source: 'chiranjibsahoo/chiranjib-portfolio',
-    tags: ['个人主页', '酷炫', '3D', '玻璃拟态'], kind: 'text',
+    tags: ['个人主页', '酷炫', '3D', '玻璃拟态'], kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/homepage-paradigms/cool-glass-cosmic.jpg',
     swatch: { a: '#0b1220', b: '#172554', fg: '#dbeafe', accent: '#a78bfa', pattern: 'rays' },
     bullets: [
       'Hero 三态切换：Cosmos / Interactive Piano / Mindset',
