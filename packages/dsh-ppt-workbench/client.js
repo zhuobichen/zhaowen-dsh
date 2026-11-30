@@ -18,12 +18,12 @@ window.__ModuleLoader__.load({
     const API = '/ppt-workbench/state'
 
     const COPY = {
-      kicker: 'PPT DESIGN WORKBENCH / SWISS STYLE',
+      kicker: 'PPT DESIGN WORKBENCH / 20 STYLES',
       title: 'PPT 设计工作台',
-      line: '规范 · 页面库 · 生图提示词 · 视觉规范 · 工具链 · 成品',
-      hint: '点卡片看完整规格 · 复制引用粘给 AI',
-      repo: 'https://github.com/zhuobichen/PPT_Control',
-      repoLabel: 'github.com/zhuobichen/PPT_Control',
+      line: '20 种 deck 风格：大胆派 / 中性派 / 安静派 —— 先看样张，再读文字',
+      hint: '点卡片看配色 / 字体 / 母版 / 标志 · 复制引用粘给 AI',
+      repo: 'https://github.com/alchaincyf/huashu-design/blob/master/references/design-styles.md',
+      repoLabel: 'huashu-design · PPT 风格库（20 种）',
     }
 
     let styleDone = false
@@ -95,6 +95,12 @@ window.__ModuleLoader__.load({
           .pp-close{width:30px;height:30px;flex:0 0 auto;border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer;font-size:15px;line-height:1;}
           .pp-close:hover{background:var(--ink);color:#fff;}
           .pp-src{font-size:11px;color:var(--muted);word-break:break-all;}
+          .pp-colors{display:flex;gap:1px;flex-wrap:wrap;margin-top:8px;border:1px solid var(--line);}
+          .pp-color{flex:1;min-width:72px;display:flex;flex-direction:column;gap:2px;padding:6px 8px;background:#fff;}
+          .pp-color span{display:block;height:14px;border:1px solid var(--line);}
+          .pp-color em{font-style:normal;font-size:9.5px;color:var(--muted);}
+          .pp-color code{font-family:Arial,sans-serif;font-size:10px;color:var(--ink);}
+          .pp-fontline{font-size:11px;color:var(--text);margin-top:6px;line-height:1.5;}
           .pp-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:9600;background:var(--ink);color:#fff;font-size:12px;padding:8px 18px;letter-spacing:.04em;}
         `
         document.head.appendChild(tag)
@@ -216,6 +222,16 @@ window.__ModuleLoader__.load({
                 typeof open.cover === 'string' && open.cover !== ''
                   ? h('img', { src: '/ppt-workbench/cover/' + encodeURIComponent(open.id), alt: '' })
                   : h('div', { className: 'pp-swatch', style: { background: (open.swatch && open.swatch.a) || '#1C2833' } }),
+                open.style && open.style.colors ? h('div', { className: 'pp-colors' },
+                  [['底', open.style.colors.bg], ['字', open.style.colors.ink], ['强调', open.style.colors.accent], ['网格', open.style.colors.border]].map(function (p, i) {
+                    return h('div', { key: i, className: 'pp-color', title: p[0] + ' ' + p[1] },
+                      h('span', { style: { background: p[1] } }),
+                      h('em', null, p[0]),
+                      h('code', null, p[1]),
+                    )
+                  }),
+                ) : null,
+                open.style && open.style.font ? h('div', { className: 'pp-fontline' }, '字体：' + open.style.font) : null,
                 h('div', { className: 'pp-src', style: { marginTop: 6 } }, open.source),
               ),
               h('div', null,
