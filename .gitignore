@@ -12,3 +12,4 @@ lib/
 # 不提交的话别人 clone 下来包是坏的。详见 BUILD.md。
 !/packages/dsh-web-search-yuanbao/lib/
 !/packages/dsh-web-search-yuanbao/lib/**
+.tmp-aibase
