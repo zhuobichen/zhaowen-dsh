@@ -168,7 +168,7 @@ const APP_ENTRIES = [
     source: 'https://github.com/alchaincyf/huashu-design（3.4 新增 App 原型范式，走查两届 App Store Awards 的 90 个入围作品提炼）',
     tags: ['方法层', 'App 原型', '范式'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ph-huasu-app-paradigms.jpg',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/sheet-paradigm.jpg',
     bullets: [
       '界面即世界：主屏就是这件事发生的地方，不是一张带卡片的白底',
       '签名物件：给这个 App 造一个只有它有的可视物（仪表/册页/容器），而不是通用图标',
