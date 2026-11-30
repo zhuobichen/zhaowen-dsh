@@ -4,6 +4,56 @@
  * 用途：点开「xx 风格库」这种大条目时，能看到里面到底有哪些风格。
  */
 export const MEMBERS = {
+  "app-huasu-paradigms": [
+    {
+      "name": "01 界面即世界",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/01界面即世界.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "02 签名物件",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/02签名物件.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "03 时间有形状",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/03时间有形状.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "04 一套语义色",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/04一套语义色.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "05 内容当主角",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/05内容当主角.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "06 AI 落在物上",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/06AI落在物上.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "07 角色承载状态",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/07角色承载状态.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    },
+    {
+      "name": "08 可达性定形式",
+      "tier": "范式样张",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/08可达性定形式.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+    }
+  ],
   "fe-huasu-web-zone": [
     {
       "name": "媒体级粗野主义 Editorial Brutalism（巨号Helvetica压小正文）",
