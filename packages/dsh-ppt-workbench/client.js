@@ -18,10 +18,10 @@ window.__ModuleLoader__.load({
     const API = '/ppt-workbench/state'
 
     const COPY = {
-      kicker: 'PPT DESIGN WORKBENCH / 20 STYLES + 8 SCENES',
+      kicker: 'PPT DESIGN WORKBENCH / 20 STYLES BY OCCASION',
       title: 'PPT 设计工作台',
-      line: '8 个场景（公司分享/学术会议/答辩/述职/路演/发布/教学/研报）+ 20 种风格（大胆/中性/安静）——按场景挑更快',
-      hint: '点卡片看推荐风格 / 配色 / 母版 · 复制引用粘给 AI',
+      line: '20 种 deck 风格，按适用场合分组：学术会议 / 论文答辩 / 公司分享 / 晋升述职 / 路演 / 发布 / 教学 / 研报',
+      hint: '点卡片看配色 / 字体 / 母版 / 标志 · 复制引用粘给 AI',
       repo: 'https://github.com/alchaincyf/huashu-design/blob/master/references/design-styles.md',
       repoLabel: 'huashu-design · PPT 风格库（20 种）',
     }
