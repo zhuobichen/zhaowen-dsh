@@ -18,10 +18,10 @@ window.__ModuleLoader__.load({
     const API = '/ppt-workbench/state'
 
     const COPY = {
-      kicker: 'PPT DESIGN WORKBENCH / 20 STYLES',
+      kicker: 'PPT DESIGN WORKBENCH / 20 STYLES + 8 SCENES',
       title: 'PPT 设计工作台',
-      line: '20 种 deck 风格：大胆派 / 中性派 / 安静派 —— 先看样张，再读文字',
-      hint: '点卡片看配色 / 字体 / 母版 / 标志 · 复制引用粘给 AI',
+      line: '8 个场景（公司分享/学术会议/答辩/述职/路演/发布/教学/研报）+ 20 种风格（大胆/中性/安静）——按场景挑更快',
+      hint: '点卡片看推荐风格 / 配色 / 母版 · 复制引用粘给 AI',
       repo: 'https://github.com/alchaincyf/huashu-design/blob/master/references/design-styles.md',
       repoLabel: 'huashu-design · PPT 风格库（20 种）',
     }
@@ -101,6 +101,10 @@ window.__ModuleLoader__.load({
           .pp-color em{font-style:normal;font-size:9.5px;color:var(--muted);}
           .pp-color code{font-family:Arial,sans-serif;font-size:10px;color:var(--ink);}
           .pp-fontline{font-size:11px;color:var(--text);margin-top:6px;line-height:1.5;}
+          .pp-picks{display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);}
+          .pp-pick{text-align:left;font:inherit;font-size:12px;padding:7px 10px;border:0;border-bottom:1px solid var(--line);background:#fff;cursor:pointer;color:var(--ink);}
+          .pp-pick:last-child{border-bottom:0;}
+          .pp-pick:hover{background:var(--paper);color:var(--accent);}
           .pp-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:9600;background:var(--ink);color:#fff;font-size:12px;padding:8px 18px;letter-spacing:.04em;}
         `
         document.head.appendChild(tag)
@@ -154,6 +158,7 @@ window.__ModuleLoader__.load({
         return null
       })()
       const layerNameOf = (id) => { for (const l of layers) if (l.entries.some((e) => e.id === id)) return l.name; return '' }
+      const entryById = (id) => { for (const l of layers) { const e = l.entries.find((x) => x.id === id); if (e) return e } return null }
       const refText = (e) => [
         `用 PPT 设计工作台里的「${e.name}」（${layerNameOf(e.id)} · ${e.id}），按这个来。`,
         (function () { const s = (e.sources || [])[0]; return s ? (s.url || s.path || '') : '' })(),
@@ -235,6 +240,18 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'pp-src', style: { marginTop: 6 } }, open.source),
               ),
               h('div', null,
+                (open.picks && open.picks.length > 0) ? h('div', { style: { marginBottom: 12 } },
+                  h('div', { className: 'pp-sec' }, '推荐风格（点开看）'),
+                  h('div', { className: 'pp-picks' },
+                    open.picks.map(function (pid, i) {
+                      const pe = entryById(pid)
+                      return h('button', {
+                        key: pid, type: 'button', className: 'pp-pick', title: pid,
+                        onClick: function () { setOpenId(pid) },
+                      }, pe ? pe.name : pid)
+                    }),
+                  ),
+                ) : null,
                 h('div', { className: 'pp-sec' }, '要点'),
                 h('ul', { className: 'pp-ul' }, (open.bullets || []).map((b, i) => h('li', { key: i }, b))),
                 h('div', { className: 'pp-sec', style: { marginTop: 12 } }, '怎么用'),
