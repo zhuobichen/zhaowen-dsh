@@ -87,15 +87,16 @@ export function apply(ctx) {
     name: 'ppt_style',
     description:
       'PPT 设计工作台的数据通道：**20 种 PPT / deck 设计风格**（来源 alchaincyf/huashu-design），按**适用场合**分层。\n' +
-      '层：全部风格 / 学术会议 / 论文答辩 / 公司分享会 / 晋升述职 / 路演融资 / 产品发布 / 教学课件 / 研报汇报 / 怎么选。\n' +
+      '层：全部风格 / 学术会议 / 论文答辩 / 公司分享会 / **技术汇报（向领导）** / **技术科普（向外行）** / 晋升述职 / 路演融资 / 产品发布 / 教学课件 / 研报汇报 / 怎么选。\n' +
       '同一风格可能适配多个场合，所以层之间有重叠；每个卡片都是一个具体风格（带真实样张、配色、字体、母版）。\n' +
-      'op=list 全列；op=layer {id} 看一层（all|academic|defense|company|promotion|pitch|launch|teaching|report|guide）；op=get {id} 取完整规格；op=search {id:关键词}。\n' +
+      '「怎么选」层含方法：产出形态判定 / 学术会议页数 / 答辩 14 段 / **技术汇报四段法+交通灯** / **技术科普 8 段+类比法**。\n' +
+      'op=list 全列；op=layer {id} 看一层（all|academic|defense|company|techreport|techexplain|promotion|pitch|launch|teaching|report|guide）；op=get {id} 取完整规格；op=search {id:关键词}。\n' +
       '写：add / update / remove / pin / unpin / hide / unhide；运维：stats / export / import。\n' +
-      '用户说「学术会议用什么风格」「答辩怎么排」「公司内部技术分享」「做个路演 deck」时先选对应场合层，再 get 具体风格。',
+      '用户说「向领导汇报技术项目」「把项目讲给非技术人听」「学术会议用什么风格」「答辩怎么排」时先选对应层，再 get。',
     parameters: {
       op: { type: 'string', required: true, description: 'list | layer | get | search | add | update | remove | pin | unpin | hide | unhide | stats | export | import' },
       id: { type: 'string', description: '条目 id / 层 id / 关键词' },
-      layer: { type: 'string', description: 'op=add 时所属层（all|academic|defense|company|promotion|pitch|launch|teaching|report|guide）' },
+      layer: { type: 'string', description: 'op=add 时所属层（all|academic|defense|company|techreport|techexplain|promotion|pitch|launch|teaching|report|guide）' },
       name: { type: 'string', description: 'op=add 必填：名称' },
       oneLine: { type: 'string', description: 'op=add 必填：一句话' },
       source: { type: 'string', description: '出处' },
