@@ -7,50 +7,56 @@ export const MEMBERS = {
   "app-huasu-paradigms": [
     {
       "name": "01 界面即世界",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/01界面即世界.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/01-world-as-interface.jpg"
     },
     {
       "name": "02 签名物件",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/02签名物件.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/02-signature-object.jpg"
     },
     {
       "name": "03 时间有形状",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/03时间有形状.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/03-time-has-shape.jpg"
     },
     {
       "name": "04 一套语义色",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/04一套语义色.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/04-one-semantic-color.jpg"
     },
     {
       "name": "05 内容当主角",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/05内容当主角.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/05-content-is-the-interface.jpg"
     },
     {
       "name": "06 AI 落在物上",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/06AI落在物上.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/06-ai-lands-on-the-object.jpg"
     },
     {
       "name": "07 角色承载状态",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/07角色承载状态.jpg",
-      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/07-character-carries-state.jpg"
     },
     {
       "name": "08 可达性定形式",
-      "tier": "范式样张",
+      "tier": "范式样张（1200×750 高清）",
       "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/huashu/app-paradigms/08可达性定形式.jpg",
+      "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/paradigm/08-access-shapes-the-form.jpg"
+    },
+    {
+      "name": "总览页 · 八张合一（1290×600）",
+      "tier": "总览",
+      "cover": "D:/github_project/ZhaoWen_GitHub维护/_design/covers/sheet-paradigm.jpg",
       "raw": "https://raw.githubusercontent.com/alchaincyf/huashu-design/master/assets/style-specimens/sheet-paradigm.jpg"
     }
   ],
