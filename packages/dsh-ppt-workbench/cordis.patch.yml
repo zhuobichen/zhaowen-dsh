@@ -1,0 +1,4 @@
+# PPT 设计工作台：只挂插件本体，不改宿主任何一行。
+- insert:
+    - id: ppt-workbench
+      name: '@zhuobichen/dsh-ppt-workbench'

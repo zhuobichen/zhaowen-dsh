@@ -26,6 +26,7 @@ const WORKBENCHES = [
   { pkg: 'dsh-code-workbench', route: '/code-workbench/state', tab: 'code-workbench' },
   { pkg: 'dsh-ai-workbench', route: '/ai-workbench/state', tab: 'ai-workbench' },
   { pkg: 'dsh-writing-workbench', route: '/writing-workbench/state', tab: 'writing-workbench' },
+  { pkg: 'dsh-ppt-workbench', route: '/ppt-workbench/state', tab: 'ppt-workbench' },
   { pkg: 'dsh-paper-workbench', route: '/paper-workbench/state', tab: 'paper-workbench' },
   { pkg: 'dsh-craft-anything', route: '/craft-anything/status', tab: 'craft-anything', runtime: true },
   { pkg: 'dsh-rea-video', route: '/rea-video/status', tab: 'rea-video', runtime: true },

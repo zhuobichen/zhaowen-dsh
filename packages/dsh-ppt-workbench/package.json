@@ -1,0 +1,28 @@
+{
+  "name": "@zhuobichen/dsh-ppt-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PPT 设计工作台：制作规范 / 页面库 / 生图提示词 / 视觉规范 / 工具链 / 成品；Swiss Style 皮肤",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "client.js", "catalog.js", "cordis.patch.yml", "README.md"],
+  "license": "MIT",
+  "dsh": {
+    "id": "dsh-ppt-workbench",
+    "name": "PPT 设计工作台",
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "^0.2.1-rc.4"
+  }
+}
