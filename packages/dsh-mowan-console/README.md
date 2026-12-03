@@ -18,6 +18,25 @@
 
 ## 用法
 
+### 面板上直接操作（人类）
+
+打开「破甲工作台」tab，中间有**注入关键词**区：
+
+1. 下拉选一个会话（列出内存里所有活着的会话，带标题 / `已注入 N 字` 标记）
+2. 在文本框写一段话（例：`回答先给结论再列依据；拿不准就说不知道`）
+3. 点「注入到选中会话」→ 下一轮生效
+4. 点「清除该会话注入」→ 撤掉
+
+接口：
+- `GET  /mowan-targets` — 会话清单（含是否已注入）
+- `POST /mowan-do-inject` — `{ sessionId, text }` 注入
+- `POST /mowan-do-clear` — `{ sessionId }` 清除
+
+> 路由改名带 `-do-` / `-targets` 后缀，是因为 DSH 热重载不会释放旧路由（重复注册会被吞），
+> 换新 path 才能立刻生效；重启 DSH 后同样适用。
+
+### AI / CLI
+
 ```
 mowan op=status                          # 看现有规则
 mowan op=set_prompt  session_id=... text="..."    # 给某会话注入
@@ -25,6 +44,8 @@ mowan op=clear_prompt session_id=...               # 撤掉注入
 mowan op=set_model   session_id=... model=qwen-max # 把某会话换模型
 mowan op=clear_model session_id=...                # 模型复原
 mowan op=log         limit=50                      # 看审计
+
+mowan_view op=sessions                   # 会话清单（和面板下拉同一份）
 ```
 
 ## 落盘位置

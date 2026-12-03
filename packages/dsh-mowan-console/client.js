@@ -117,6 +117,16 @@ window.__ModuleLoader__.load({
         .mw-op-other{color:#a3a3a3;}
 
         .mw-empty{border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;padding:18px 16px;color:var(--dsw-alias-fg-3);line-height:1.7;font-size:12.5px;}
+        /* 注入操作区 */
+        .mw-inject{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+        .mw-select{flex:1;min-width:220px;padding:6px 9px;border-radius:7px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.18));background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-fg-1,#1a1a1a);font-size:12px;font-family:inherit;}
+        .mw-textarea{width:100%;box-sizing:border-box;margin-top:8px;padding:9px 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.18));background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-fg-1,#1a1a1a);font-size:12.5px;line-height:1.65;font-family:inherit;resize:vertical;}
+        .mw-textarea:focus{outline:none;border-color:var(--dsw-alias-brand-primary,#4d6bfe);}
+        .mw-inject-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;}
+        .mw-btn-primary{background:#4d6bfe;background:var(--dsw-alias-brand-primary,#4d6bfe);border-color:transparent;color:#fff;font-weight:600;}
+        .mw-btn-primary:hover{filter:brightness(1.08);}
+        .mw-btn:disabled{opacity:.5;cursor:not-allowed;}
+        .mw-inject-msg{font-size:11.5px;color:var(--dsw-alias-fg-3);word-break:break-all;}
         .mw-empty b{color:var(--dsw-alias-fg-2);font-weight:600;}
         .mw-code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;background:var(--dsw-alias-bg-l2);padding:1px 6px;border-radius:4px;color:var(--dsw-alias-fg-1);}
         .mw-foot{font-size:11px;color:var(--dsw-alias-fg-3);line-height:1.8;word-break:break-all;}
@@ -258,6 +268,63 @@ window.__ModuleLoader__.load({
         const [err, setErr] = useState('')
         const [openId, setOpenId] = useState('')
         const [logFilter, setLogFilter] = useState('all')
+        // 注入操作区
+        const [sessions, setSessions] = useState([])
+        const [targetId, setTargetId] = useState('')
+        const [inputText, setInputText] = useState('')
+        const [busy, setBusy] = useState(false)
+        const [msg, setMsg] = useState('')
+
+        const loadSessions = function () {
+          fetch('/mowan-targets', { cache: 'no-store' })
+            .then(function (r) { return r.json() })
+            .then(function (j) {
+              if (j && j.ok === true && Array.isArray(j.sessions)) {
+                setSessions(j.sessions)
+                // 选中的会话没了就清掉
+                setTargetId(function (cur) { return cur !== '' && j.sessions.some(function (s) { return s.id === cur }) ? cur : '' })
+              }
+            })
+            .catch(function () { /* 列表拉不到不影响注入 */ })
+        }
+
+        const doInject = function () {
+          if (targetId === '' || inputText.trim() === '') { setMsg('先选会话、填关键词'); return }
+          setBusy(true); setMsg('')
+          fetch('/mowan-do-inject', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId: targetId, text: inputText }),
+          })
+            .then(function (r) { return r.json() })
+            .then(function (j) {
+              if (j && j.ok === true) {
+                setMsg('✓ ' + (j.note || '已注入') + '（' + (j.chars || 0) + ' 字）')
+                load(); loadSessions()
+              } else {
+                setMsg('✗ ' + ((j && j.error) || '注入失败'))
+              }
+            })
+            .catch(function (e) { setMsg('✗ ' + String((e && e.message) || e)) })
+            .then(function () { setBusy(false) })
+        }
+
+        const doClear = function () {
+          if (targetId === '') { setMsg('先选会话'); return }
+          setBusy(true); setMsg('')
+          fetch('/mowan-do-clear', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId: targetId }),
+          })
+            .then(function (r) { return r.json() })
+            .then(function (j) {
+              if (j && j.ok === true) { setMsg('✓ ' + (j.note || '已清除')); load(); loadSessions() }
+              else setMsg('✗ ' + ((j && j.error) || '清除失败'))
+            })
+            .catch(function (e) { setMsg('✗ ' + String((e && e.message) || e)) })
+            .then(function () { setBusy(false) })
+        }
 
         const load = function () {
           fetch('/mowan-state', { cache: 'no-store' })
@@ -272,6 +339,7 @@ window.__ModuleLoader__.load({
 
         useEffect(function () {
           load()
+          loadSessions()
           const t = setInterval(load, POLL_MS)
           return function () { clearInterval(t) }
         }, [])
@@ -320,6 +388,48 @@ window.__ModuleLoader__.load({
             el('div', { className: 'mw-stat' },
               el('div', { className: 'mw-stat-n' }, String(stats.inj)),
               el('div', { className: 'mw-stat-k' }, '规则被用过'),
+            ),
+          ),
+
+          // ── 注入关键词（人类操作区）──
+          el('div', { className: 'mw-sec' },
+            el('div', { className: 'mw-sec-head' },
+              el('div', { className: 'mw-sec-t' }, '注入关键词'),
+              el('span', { className: 'mw-muted', style: { fontSize: 11.5 } }, '选一个会话 → 写一段话 → 下一轮生效'),
+            ),
+            el('div', { className: 'mw-inject' },
+              el('select', {
+                className: 'mw-select',
+                value: targetId,
+                onChange: function (e) { setTargetId(e.target.value) },
+              },
+                el('option', { value: '' }, '— 选会话（' + sessions.length + ' 个可见）—'),
+                sessions.map(function (s) {
+                  return el('option', { key: s.id, value: s.id },
+                    (s.live ? '● ' : '○ ') + s.title + ' · ' + s.short + (s.injected ? ' · 已注入' + s.promptChars + '字' : ''))
+                }),
+              ),
+              el('button', { className: 'mw-btn', onClick: loadSessions, title: '重新读会话列表' }, '刷新列表'),
+            ),
+            el('textarea', {
+              className: 'mw-textarea',
+              rows: 4,
+              placeholder: '例如：回答先给结论再列依据；拿不准就说不知道；列事实时标明来源。',
+              value: inputText,
+              onChange: function (e) { setInputText(e.target.value) },
+            }),
+            el('div', { className: 'mw-inject-actions' },
+              el('button', {
+                className: 'mw-btn mw-btn-primary',
+                disabled: busy,
+                onClick: doInject,
+              }, busy ? '处理中…' : '注入到选中会话'),
+              el('button', {
+                className: 'mw-btn',
+                disabled: busy || targetId === '',
+                onClick: doClear,
+              }, '清除该会话注入'),
+              msg ? el('span', { className: 'mw-inject-msg' }, msg) : null,
             ),
           ),
 

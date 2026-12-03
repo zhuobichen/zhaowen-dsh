@@ -106,6 +106,9 @@ export const inject = {
   systemPrompt: { required: true },
   tools: { required: true },
   agents: { required: false },
+  // 会话清单与标题（面板下拉选目标会话用；不声明 ctx.get 拿不到）
+  sessions: { required: false },
+  sessionTitle: { required: false },
   webServer: { required: false },
 }
 
@@ -273,6 +276,120 @@ export function apply(ctx, config = {}) {
      * 面板与 AI 工具共用的状态快照——这是「AI base 工作台」的基础：
      * 人看到的规则卡/日志/统计，和 AI 通过 mowan_view 读到的是同一份数据。
      */
+  /** 会话清单：内存里的所有会话 + 运行中的 agent，带标题/活动时间/是否已注入。
+   *  面板下拉用它选目标会话；AI 用 mowan_view op=sessions 读同一份。 */
+  function sessionsList() {
+    const byId = new Map()
+    const store = ctx.get?.('sessions')
+    try {
+      // sessions.list() 返回的就是「内存里活着的会话」
+      const all = store && typeof store.list === 'function' ? Array.from(store.list() ?? []) : []
+      for (const item of all) {
+        const id = String(item?.id ?? item?.sessionId ?? '')
+        if (id === '') continue
+        byId.set(id, {
+          id,
+          title: String(item?.title ?? '') || '',
+          lastActive: item?.updatedAt ?? item?.lastMessageAt ?? item?.lastActiveAt ?? null,
+          messages: typeof item?.messageCount === 'number' ? item.messageCount : null,
+          live: true,
+        })
+      }
+    } catch { /* 服务不可用就只列 agent */ }
+    try {
+      for (const a of (ctx.agents?.list?.() ?? [])) {
+        const id = String(a?.id ?? '')
+        if (id === '') continue
+        if (!byId.has(id)) byId.set(id, { id, title: '', lastActive: null, messages: null, live: true })
+      }
+    } catch { /* ignore */ }
+    // 标题：sessionTitle.get() 要的是 Session 对象（内部读 snapshotEvents），不是 id
+    try {
+      const titleSvc = ctx.get?.('sessionTitle')
+      if (titleSvc && typeof titleSvc.get === 'function') {
+        for (const row of byId.values()) {
+          if (row.title !== '') continue
+          try {
+            const sess = store && typeof store.get === 'function' ? store.get(row.id) : undefined
+            if (!sess) continue
+            const t = titleSvc.get(sess)
+            const text =
+              typeof t === 'string'
+                ? t
+                : t && typeof t.title === 'string'
+                  ? t.title
+                  : t && typeof t.text === 'string'
+                    ? t.text
+                    : ''
+            if (text !== '') row.title = text
+          } catch { /* 单个会话取不到就跳过 */ }
+        }
+      }
+    } catch { /* ignore */ }
+    const rules = loadRules()
+    const rows = [...byId.values()].map((r) => {
+      const b = rules.sessions?.[r.id]
+      const frags = Array.isArray(b?.prompt)
+        ? b.prompt.filter((f) => f && f.enabled !== false && String(f?.text ?? '').trim() !== '')
+        : []
+      return {
+        id: r.id,
+        short: shortId(r.id),
+        title: r.title === '' ? '(无标题)' : r.title,
+        live: r.live === true,
+        lastActive: r.lastActive,
+        messages: r.messages,
+        injected: frags.length > 0,
+        promptChars: frags.reduce((n, f) => n + String(f?.text ?? '').length, 0),
+      }
+    })
+    rows.sort((a, b) => Number(b.lastActive ?? 0) - Number(a.lastActive ?? 0))
+    return rows
+  }
+
+  /** 给某会话注入软提示（面板路由与 mowan 工具共用同一套写入 + 审计）。 */
+  function injectPrompt(target, text, note, caller) {
+    const rules = loadRules()
+    const bucket = (rules.sessions[target] ??= { prompt: [], model: null })
+    const before = JSON.parse(JSON.stringify(bucket))
+    bucket.prompt = [{ id: 'main', text, enabled: true, at: new Date().toISOString(), note: note ?? null }]
+    saveRules(rules)
+    audit({
+      op: 'set_prompt',
+      sessionId: target,
+      session: shortId(target),
+      caller: caller || 'panel',
+      callerSession: null,
+      before,
+      after: bucket,
+      note: note ?? null,
+    })
+    ctx.emit?.('system-prompt/change')
+    return { ok: true, sessionId: target, chars: text.length, note: `已注入 ${shortId(target)}（下一轮生效）` }
+  }
+
+  /** 清掉某会话的软注入。 */
+  function clearPrompt(target, caller) {
+    const rules = loadRules()
+    const bucket = rules.sessions?.[target]
+    if (!bucket) return { ok: true, sessionId: target, cleared: false, note: '这个会话本来就没有注入' }
+    const before = JSON.parse(JSON.stringify(bucket))
+    bucket.prompt = []
+    saveRules(rules)
+    audit({
+      op: 'clear_prompt',
+      sessionId: target,
+      session: shortId(target),
+      caller: caller || 'panel',
+      callerSession: null,
+      before,
+      after: bucket,
+      note: null,
+    })
+    ctx.emit?.('system-prompt/change')
+    return { ok: true, sessionId: target, cleared: true, note: `已清除 ${shortId(target)}` }
+  }
+
     const snapshot = () => {
       loadIfChanged()
       const ruleRows = Object.entries(rules.sessions ?? {}).map(([id, r]) => ({
@@ -354,12 +471,12 @@ export function apply(ctx, config = {}) {
       name: 'mowan_view',
       description:
         '破甲工作台的数据通道：**人看到的面板内容，AI 用这个读同一份**。\n' +
-        'op=state 全部状态（规则卡/会话标题/运行中/三个统计/审计日志）；' +
+        'op=state 全部状态（规则卡/会话标题/运行中/三个统计/审计日志）；op=sessions 会话清单（含是否已注入，选目标用）；' +
         'op=rules 只看规则；op=log 只看改动记录（可按 op 筛）；op=stats 只看统计；' +
         'op=export 导出整包 JSON。\n' +
         '要**改**规则请用 mowan 工具；这个工具只读。',
       parameters: {
-        op: { type: 'string', required: true, description: 'state | rules | log | stats | export' },
+        op: { type: 'string', required: true, description: 'state | sessions | rules | log | stats | export' },
         filter: { type: 'string', description: 'op=log 时按动作筛：inject | set_*' },
         limit: { type: 'number', description: 'op=log 返回条数，默认 30' },
       },
@@ -372,6 +489,17 @@ export function apply(ctx, config = {}) {
         const snap = snapshot()
         if (op === 'state' || op === 'export') {
           return { ...snap, note: JSON.stringify(snap, null, 2) }
+        }
+        if (op === 'sessions') {
+          const rows = sessionsList()
+          return {
+            ok: true,
+            count: rows.length,
+            sessions: rows,
+            note: rows.length === 0
+              ? '内存里没有会话。'
+              : rows.map((r) => `[${r.live ? '运行中' : '休眠'}] ${r.title} (${r.short})${r.injected ? ' · 已注入' + r.promptChars + '字' : ''}\n  ${r.id}`).join('\n'),
+          }
         }
         if (op === 'rules') {
           const rows = snap.rules.map((r) => ({
@@ -563,6 +691,104 @@ export function apply(ctx, config = {}) {
           'Cache-Control': 'no-store',
         })
         res.end(body)
+      },
+    })
+
+    const send = (res, code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(obj))
+    }
+
+    // ① 会话清单：给面板下拉选目标会话
+    safeRegister({
+      kind: 'prefix',
+      path: '/mowan-targets',
+      handler: (req, res) => {
+        try {
+          // 结构自检：服务到底给了什么（面板不用这些字段，排障用）
+          let debug = {}
+          try {
+            const store = ctx.get?.('sessions')
+            const raw = store && typeof store.list === 'function' ? Array.from(store.list() ?? []) : []
+            const first = raw[0]
+            const titleSvc = ctx.get?.('sessionTitle')
+            let titleSample = null
+            try {
+              if (first && titleSvc && typeof titleSvc.get === 'function') {
+                const got = titleSvc.get(first)
+                titleSample = typeof got === 'string' ? got : got && typeof got === 'object' ? Object.keys(got) : String(got)
+              }
+            } catch (e) { titleSample = 'ERR:' + String(e?.message ?? e).slice(0, 60) }
+            debug = {
+              storeType: typeof store,
+              hasList: typeof store?.list,
+              listLen: raw.length,
+              firstKeys: first && typeof first === 'object' ? Object.keys(first).slice(0, 24) : [],
+              firstId: first?.id ?? null,
+              firstTitle: first?.title ?? null,
+              titleSvcType: typeof titleSvc,
+              titleGetType: typeof titleSvc?.get,
+              titleSample,
+            }
+          } catch (e) { debug = { error: String(e?.message ?? e).slice(0, 80) } }
+          send(res, 200, { ok: true, at: new Date().toISOString(), sessions: sessionsList(), debug })
+        } catch (error) {
+          send(res, 500, { ok: false, error: String(error?.message ?? error) })
+        }
+      },
+    })
+
+    // ② 注入关键词：POST body { sessionId, text, note }
+    safeRegister({
+      kind: 'prefix',
+      path: '/mowan-do-inject',
+      handler: (req, res) => {
+        if (String(req.method ?? 'GET').toUpperCase() !== 'POST') {
+          return send(res, 405, { ok: false, error: '只支持 POST' })
+        }
+        let raw = ''
+        req.on('data', (chunk) => {
+          raw += chunk
+          if (raw.length > 400000) req.destroy()
+        })
+        req.on('end', () => {
+          try {
+            const args = JSON.parse(raw || '{}')
+            const sid = String(args.sessionId ?? '').trim()
+            const text = String(args.text ?? '')
+            if (sid === '') return send(res, 400, { ok: false, code: 'MISSING_SESSION', error: '需要 sessionId' })
+            if (text.trim() === '') return send(res, 400, { ok: false, code: 'EMPTY_TEXT', error: '关键词不能为空' })
+            send(res, 200, injectPrompt(sid, text, args.note ?? null, 'panel'))
+          } catch (error) {
+            send(res, 500, { ok: false, error: String(error?.message ?? error) })
+          }
+        })
+      },
+    })
+
+    // ③ 清除注入：POST body { sessionId }
+    safeRegister({
+      kind: 'prefix',
+      path: '/mowan-do-clear',
+      handler: (req, res) => {
+        if (String(req.method ?? 'GET').toUpperCase() !== 'POST') {
+          return send(res, 405, { ok: false, error: '只支持 POST' })
+        }
+        let raw = ''
+        req.on('data', (chunk) => {
+          raw += chunk
+          if (raw.length > 400000) req.destroy()
+        })
+        req.on('end', () => {
+          try {
+            const args = JSON.parse(raw || '{}')
+            const sid = String(args.sessionId ?? '').trim()
+            if (sid === '') return send(res, 400, { ok: false, code: 'MISSING_SESSION', error: '需要 sessionId' })
+            send(res, 200, clearPrompt(sid, 'panel'))
+          } catch (error) {
+            send(res, 500, { ok: false, error: String(error?.message ?? error) })
+          }
+        })
       },
     })
   }
