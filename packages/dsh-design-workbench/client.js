@@ -937,6 +937,11 @@ rect{animation-delay:.15s} line{animation-delay:.9s} path.a{animation-delay:1.2s
             '.dw-search{color:#1f1b16;border-color:#a89b84;background:#f7f2e6;}',
             '.dw-search::placeholder{color:#6b6354;}',
             '.dw-btn{color:#1f1b16;border-color:#a89b84;}',
+            // 主按钮跟剪报皮肤统一成赤陶橙：宿主品牌蓝紫(#4d6bfe)在这个米黄底上太跳
+            '.dw-btn-primary{background:#8a3a28;border-color:#8a3a28;color:#fffdf7;}',
+            '.dw-btn-primary:hover{background:#77301f;border-color:#77301f;}',
+            '.dw-card-on{outline-color:#8a3a28;}',
+            '.dw-member:hover{border-color:#8a3a28;}',
 
 
           ].map(function (rule) {
