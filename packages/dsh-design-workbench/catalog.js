@@ -2290,6 +2290,30 @@ const WEB_UI_STYLES = [
     ],
     origin: 'referenced',
   },
+  {
+    id: 'fe-stepfun-pinboard',
+    name: '滚动炸开的拼贴（stepfun 首屏）',
+    oneLine: '13 张手稿纸片先收拢成一摞、像被设计软件选中，滚动时按 z 分层炸开散落，鼠标移动还有按远近分层的视差',
+    source: 'https://www.stepfun.com/',
+    tags: ['网页风格', '交互方案', '滚动动画', '拼贴'],
+    kind: 'image',
+    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/fe-stepfun-pinboard.png',
+    bullets: [
+      'sticky 容器撑出 2326px 滚动行程；页面滚动时内容不动，只推进度 0→1',
+      '13 张纸片各有一组 from/to 四元组 [left, top, w, h]，按 z 分层错开时间飞出去',
+      '视差系数按 z 分档 **8 / 4.5 / 1.8 / -3**——远层反向动才有纵深，全同向就只是贴纸在飘',
+      '黑色选中框 789×193 长到 1151×601，在进度 15%~55% 淡出；蓝锚点四组各两层交叉（旧淡出、新放大）',
+      '鼠标用 **τ=145ms 的指数平滑**写进 CSS 变量，13 层共读一份；差值 <0.001 立刻停 rAF',
+      '收拢态与展开态是**两张不同的图**交叉淡入（endSrc），不是一张图硬缩放——构图不同，缩放会糊',
+    ],
+    howto: '做产品首屏、发布会主视觉、作品集开场：想用「一叠素材被选中后炸开」讲从混沌到展开的叙事时用。依赖鼠标坐标与 hover，移动端要降级成静态或纯滚动版。',
+    sources: [
+      { label: '在线站点', url: 'https://www.stepfun.com/' },
+      { label: '实现文档（含 13 组坐标与代码骨架）', path: 'D:/github_project/ZhaoWen_GitHub维护/_design/docs/stepfun-pinboard-hero.md' },
+      { label: '封面（展开态截图）', path: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/fe-stepfun-pinboard.png' },
+    ],
+    origin: 'referenced',
+  },
 ]
 
 const PERSONAL_HOME = [
