@@ -937,9 +937,9 @@ rect{animation-delay:.15s} line{animation-delay:.9s} path.a{animation-delay:1.2s
             '.dw-search{color:#1f1b16;border-color:#a89b84;background:#f7f2e6;}',
             '.dw-search::placeholder{color:#6b6354;}',
             '.dw-btn{color:#1f1b16;border-color:#a89b84;}',
-            // 主按钮跟剪报皮肤统一成赤陶橙：宿主品牌蓝紫(#4d6bfe)在这个米黄底上太跳
-            '.dw-btn-primary{background:#8a3a28;border-color:#8a3a28;color:#fffdf7;}',
-            '.dw-btn-primary:hover{background:#77301f;border-color:#77301f;}',
+            // 主按钮跟「关闭」同级：同为描边款，只用赤陶橙区分主次（不实心填充，避免同屏两个按钮一重一轻）
+            '.dw-btn-primary{background:transparent;border-color:#8a3a28;color:#8a3a28;}',
+            '.dw-btn-primary:hover{background:rgba(138,58,40,.09);border-color:#8a3a28;}',
             '.dw-card-on{outline-color:#8a3a28;}',
             '.dw-member:hover{border-color:#8a3a28;}',
 
