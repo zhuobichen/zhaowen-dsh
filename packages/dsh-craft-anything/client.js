@@ -20,15 +20,15 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
 
-    const TITLE = 'Craft Anything 工作台'
-    const ENDPOINT = '/craft-anything/status'
+    const TITLE = '前端逆向工作台'
+    const ENDPOINT = '/craft-wb/status'
     const PANEL_ID = 'craft-anything'
 
     // 文案集中
     const COPY = {
       kicker: 'STUDY // BUILD // CHECK // READY',
-      title: ' Craft Anything',
-      line: '看懂任何软件，再让 AI 造一个自己的 · 默认 Clean room',
+      title: ' 前端逆向工作台',
+      line: '看懂了再复刻：证据链 → Study/Build/Check/Ready · AI 做完会把案例传上来',
       toolsetsHint: '默认只开 core。点工具集看它管什么，让 AI 用 enable_toolset 打开。',
       enginesHint: '缺的都是可选项；需要时装上，doctor 会自动识别。',
       workflowHint: '一条指令一个阶段；复制粘给 AI 即可。',
@@ -141,6 +141,12 @@ window.__ModuleLoader__.load({
             .ca-ev-src{display:block;font-family:ui-monospace,Consolas,monospace;font-size:10px;color:var(--ca-sub);margin-top:2px;}
             .ca-case-foot{padding:9px 12px;background:#f7fbf2;border-top:1px solid var(--ca-line);font-size:11.5px;line-height:1.6;color:#33551f;}
             .ca-case-copy{margin-top:7px;padding:4px 10px;border:1px solid var(--ca-line);border-radius:6px;background:#fff;font-size:11px;cursor:pointer;}
+            .ca-case-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+            .ca-case-tab{padding:4px 10px;border:1px solid var(--ca-line);border-radius:6px;background:#fff;color:#33551f;font-size:11.5px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            .ca-case-tab:hover{background:#f2f8ea;}
+            .ca-case-tab-on{background:#3d6b1f;border-color:#3d6b1f;color:#fff;}
+            .ca-case-hint{margin-top:8px;font-size:11px;line-height:1.6;color:var(--ca-sub);}
+            .ca-case-hint code{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;background:#f2f8ea;border:1px solid var(--ca-line);border-radius:4px;padding:1px 4px;}
 
             .ca-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:9600;background:#15803d;color:#fff;font-size:12px;padding:6px 14px;border-radius:999px;}
             .ca-empty{border:1px dashed var(--ca-line);border-radius:9px;padding:14px;color:var(--ca-sub);font-size:12px;}
@@ -162,7 +168,20 @@ window.__ModuleLoader__.load({
         const [state, setState] = useState({ loading: true, data: null, error: null })
         const [openSet, setOpenSet] = useState('')
         const [toast, setToast] = useState('')
-        const [caseData, setCaseData] = useState(null)
+        const [caseList, setCaseList] = useState([])
+        const [activeCaseId, setActiveCaseId] = useState('')
+
+        const loadCases = () => {
+          fetch('/craft-wb/case-list', { headers: { accept: 'application/json' } })
+            .then((r) => r.json())
+            .then((d) => {
+              if (d && d.ok && Array.isArray(d.cases)) {
+                setCaseList(d.cases)
+                setActiveCaseId((cur) => (cur !== '' && d.cases.some((c) => c.id === cur) ? cur : (d.cases[0] ? d.cases[0].id : '')))
+              }
+            })
+            .catch(() => {})
+        }
 
         useEffect(() => {
           let alive = true
@@ -173,10 +192,7 @@ window.__ModuleLoader__.load({
               .catch((e) => { if (alive) setState({ loading: false, data: null, error: String((e && e.message) || e) }) })
           }
           load(false)
-          fetch('/craft-anything/cases', { headers: { accept: 'application/json' } })
-            .then((r) => r.json())
-            .then((d) => { if (alive && d && d.ok && d.case) setCaseData(d.case) })
-            .catch(() => {})
+          loadCases()
           const timer = setInterval(() => load(true), 60000)
           return () => { alive = false; clearInterval(timer) }
         }, [])
@@ -189,7 +205,7 @@ window.__ModuleLoader__.load({
         }
 
         const data = state.data || {}
-        const CASE = caseData || CASE_FALLBACK
+        const CASE = caseList.find((c) => c.id === activeCaseId) || caseList[0] || CASE_FALLBACK
         const toolsets = data.toolsets || []
         const engines = data.engines || []
         const installed = engines.filter((e) => e.found)
@@ -271,18 +287,26 @@ window.__ModuleLoader__.load({
               ),
             ),
 
-            // ── 实战案例（真实逆向证据链）──
+            // ── 实战案例（真实逆向证据链，可多个）──
             el('div', { className: 'ca-sec' },
               el('div', { className: 'ca-sec-head' },
-                el('div', { className: 'ca-sec-t' }, '实战案例 ', el('span', { className: 'ca-muted' }, '1')),
+                el('div', { className: 'ca-sec-t' }, '实战案例 ', el('span', { className: 'ca-muted' }, String(caseList.length || 1))),
                 el('span', { className: 'ca-muted' }, CASE.mode),
               ),
+              caseList.length > 1 ? el('div', { className: 'ca-case-tabs' },
+                caseList.map((c) => el('button', {
+                  key: c.id,
+                  className: 'ca-case-tab' + (c.id === CASE.id ? ' ca-case-tab-on' : ''),
+                  title: c.id,
+                  onClick: () => setActiveCaseId(c.id),
+                }, (c.builtin ? '★ ' : '') + c.name + (c.builtin ? '' : ' · 我上传的'))),
+              ) : null,
               el('div', { className: 'ca-case' },
                 el('div', { className: 'ca-case-head' },
                   el('div', { className: 'ca-case-name' }, CASE.name),
-                  el('a', { href: CASE.url, target: '_blank', className: 'ca-badge' }, CASE.url),
+                  CASE.url ? el('a', { href: CASE.url, target: '_blank', className: 'ca-badge' }, CASE.url) : null,
                 ),
-                CASE.evidence.map((ev, i) => el('div', { className: 'ca-ev', key: i },
+                (CASE.evidence || []).map((ev, i) => el('div', { className: 'ca-ev', key: i },
                   el('div', { className: 'ca-ev-k' }, ev.k),
                   el('div', { className: 'ca-ev-v' }, ev.v,
                     el('span', { className: 'ca-ev-src' }, '证据：' + ev.src),
@@ -290,8 +314,13 @@ window.__ModuleLoader__.load({
                 )),
                 el('div', { className: 'ca-case-foot' },
                   '结论：' + CASE.conclusion,
-                  el('button', { className: 'ca-case-copy', onClick: () => copy(CASE.copy, '复刻指令') }, '复制复刻指令 → AI'),
+                  CASE.copy ? el('button', { className: 'ca-case-copy', onClick: () => copy(CASE.copy, '复刻指令') }, '复制复刻指令 → AI') : null,
                 ),
+              ),
+              el('div', { className: 'ca-case-hint' },
+                'AI 做完一次逆向/复刻后，会调用 ',
+                el('code', null, 'craft_workbench op=save_case'),
+                ' 把案例传上来，这里就能看到并复用。',
               ),
             ),
 
