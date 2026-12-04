@@ -131,13 +131,14 @@ window.__ModuleLoader__.load({
       const fav = (snap.favorites || []).includes(sessionId)
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
-      // 图标语义：已标记显示 ⭐（彩色 emoji），未标记显示灰色 ★（实心但无色，暗示「待点亮」）
+      // 图标语义：已标记显示 ⭐（彩色 emoji），未标记显示 ☆ + 灰色文字色
+      // Windows/某些系统会把 ★ 也渲染成彩色 emoji，所以用空心 ☆ + 明确灰色确保区分
       return jsx.jsx(primitives.MenuItemButton, {
         icon: jsx.jsx('span', {
           className: 'dsh-fav-menu-icon',
           'aria-hidden': 'true',
-          style: fav ? {} : { color: '#999', filter: 'grayscale(1)' },
-          children: '★',
+          style: fav ? {} : { color: '#999' },
+          children: fav ? '⭐' : '☆',
         }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
