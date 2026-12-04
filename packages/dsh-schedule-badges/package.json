@@ -1,0 +1,40 @@
+{
+  "name": "@zhuobichen/dsh-schedule-badges",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "给「自动化任务」列表每行补上工作区与会话徽章，不用点进去才知道任务投给谁。",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "id": "dsh-schedule-badges",
+    "name": "自动化任务徽章",
+    "version": "0.1.0",
+    "permissions": "只读客户端 remote（schedule.catalog / session.list），在自动化任务面板注入展示徽章",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-schedule"
+      ]
+    }
+  }
+}

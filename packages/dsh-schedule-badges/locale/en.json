@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Schedule target badges",
+    "description": "Adds workspace and target-session badges to every row of the Automation Tasks list, so you can see where each scheduled task lands without opening it."
+  }
+}

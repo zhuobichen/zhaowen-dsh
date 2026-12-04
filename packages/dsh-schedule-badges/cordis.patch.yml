@@ -1,0 +1,5 @@
+# Bundle patch layer：自动化任务列表的徽章装饰。
+# 纯客户端插件；主机半边是空壳，只为让 bundle 有合法入口。
+- insert:
+    - id: schedule-badges
+      name: '@zhuobichen/dsh-schedule-badges'
