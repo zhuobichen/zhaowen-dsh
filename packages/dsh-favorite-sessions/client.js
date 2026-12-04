@@ -131,14 +131,14 @@ window.__ModuleLoader__.load({
       const fav = (snap.favorites || []).includes(sessionId)
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
-      // 图标语义：未标记时显示 ☆（点击后会变成 ⭐），已标记时显示 ⭐（当前状态）
-      // ⭐ 是彩色 emoji，☆ 是单色字符；给 ☆ 加金色让它看起来像「待点亮」的星星
+      // 图标语义：未标记时显示 ★（实心金色），已标记时显示 ⭐（彩色 emoji）
+      // ★ 是 Unicode 实心星，比 ☆ 更明显；加金色让它看起来像「待点亮」
       return jsx.jsx(primitives.MenuItemButton, {
         icon: jsx.jsx('span', {
           className: 'dsh-fav-menu-icon',
           'aria-hidden': 'true',
           style: fav ? {} : { color: '#e5a100' },
-          children: fav ? '⭐' : '☆',
+          children: fav ? '⭐' : '★',
         }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
