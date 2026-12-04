@@ -32,6 +32,11 @@ window.__ModuleLoader__.load({
       'menu.only': '只显示常用会话',
       'menu.onlyOn': '只显示常用会话（已开启）',
       'row.star': '常用会话',
+      'menu.infrequent': '标记为不常用',
+      'menu.uninfrequent': '取消不常用标记',
+      'menu.hideInfrequent': '隐藏不常用会话',
+      'menu.hideInfrequentOn': '隐藏不常用会话（已开启）',
+      'row.infrequent': '不常用会话',
     }
     const en = {
       'menu.mark': 'Mark as favorite',
@@ -39,14 +44,20 @@ window.__ModuleLoader__.load({
       'menu.only': 'Show favorites only',
       'menu.onlyOn': 'Show favorites only (on)',
       'row.star': 'Favorite session',
+      'menu.infrequent': 'Mark as infrequent',
+      'menu.uninfrequent': 'Remove infrequent mark',
+      'menu.hideInfrequent': 'Hide infrequent sessions',
+      'menu.hideInfrequentOn': 'Hide infrequent sessions (on)',
+      'row.infrequent': 'Infrequent session',
     }
 
     // 持久化偏好：favorites = sessionId 数组；only = 布尔开关。
+    // infrequents = 不常用会话 id 数组；hideInfrequent = 是否隐藏它们。
     const prefs = (0, store.createSnapshotStore)(
-      { favorites: [], only: false },
-      { persist: { name: 'dsh.favorite-sessions.v1' } }
+      { favorites: [], only: false, infrequents: [], hideInfrequent: false },
+      { persist: { name: 'dsh.favorite-sessions.v2' } }
     )
-    const read = () => prefs.getSnapshot() || { favorites: [], only: false }
+    const read = () => prefs.getSnapshot() || { favorites: [], only: false, infrequents: [], hideInfrequent: false }
     const isFav = (id) => (read().favorites || []).includes(id)
     const toggleFav = (id) => {
       const s = read()
@@ -58,14 +69,28 @@ window.__ModuleLoader__.load({
     const toggleOnly = () => {
       const s = read()
       prefs.set({ ...s, only: !s.only })
-      applyOnlyClass()
+      applyClasses()
+    }
+    const isInfrequent = (id) => (read().infrequents || []).includes(id)
+    const toggleInfrequent = (id) => {
+      const s = read()
+      const set = new Set(s.infrequents || [])
+      if (set.has(id)) set.delete(id)
+      else set.add(id)
+      prefs.set({ ...s, infrequents: [...set] })
+    }
+    const toggleHideInfrequent = () => {
+      const s = read()
+      prefs.set({ ...s, hideInfrequent: !s.hideInfrequent })
+      applyClasses()
     }
 
-    // 偏好变化时，把开关状态同步到 <html data-fav-only>，CSS 据此隐藏非常用行。
-    function applyOnlyClass() {
+    // 偏好变化时，把开关状态同步到 <html data-*> 属性，CSS 据此过滤行。
+    function applyClasses() {
       if (typeof document === 'undefined') return
-      const on = !!read().only
-      document.documentElement.setAttribute('data-fav-only', on ? '1' : '0')
+      const s = read()
+      document.documentElement.setAttribute('data-fav-only', s.only ? '1' : '0')
+      document.documentElement.setAttribute('data-fav-hide-infrequent', s.hideInfrequent ? '1' : '0')
     }
 
     // 订阅偏好变化的 React hook（不依赖 useSyncExternalStore 的 subscribe 稳定性）。
@@ -78,10 +103,13 @@ window.__ModuleLoader__.load({
       return snap
     }
 
-    // 注入 CSS：only 开启时隐藏所有未被标记为常用的会话行；星标始终可见。
+    // 注入 CSS：only 开启时隐藏非常用行；hideInfrequent 开启时隐藏不常用行。
+    // 常用优先于不常用（同一会话被两者标记时，常用胜出）。
     const CSS = [
       'html[data-fav-only="1"] [data-row-key^="session:"]:not([data-fav-session]){display:none!important}',
+      'html[data-fav-hide-infrequent="1"] [data-row-key^="session:"][data-fav-infrequent]:not([data-fav-session]){display:none!important}',
       '[data-fav-star]{font-size:12px;line-height:1;margin-right:3px;user-select:none;color:var(--dsw-alias-accent,#e5a100)}',
+      '[data-fav-infrequent-mark]{font-size:11px;line-height:1;margin-right:3px;user-select:none;opacity:.6}',
     ].join('\n')
     const cssId = '@zhuobichen/dsh-favorite-sessions/style'
     if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(cssId) + ']') === null) {
@@ -115,6 +143,7 @@ window.__ModuleLoader__.load({
     function FavoriteMark({ sessionId, t }) {
       const snap = usePrefs()
       const fav = (snap.favorites || []).includes(sessionId)
+      const infrequent = (snap.infrequents || []).includes(sessionId)
       const ref = (0, react.useRef)(null)
       ;(0, react.useEffect)(() => {
         if (typeof document === 'undefined' || !ref.current) return
@@ -122,11 +151,21 @@ window.__ModuleLoader__.load({
         if (row) {
           if (fav) row.setAttribute('data-fav-session', '1')
           else row.removeAttribute('data-fav-session')
+          if (infrequent && !fav) row.setAttribute('data-fav-infrequent', '1')
+          else row.removeAttribute('data-fav-infrequent')
         }
-        return () => { if (row) row.removeAttribute('data-fav-session') }
-      }, [sessionId, fav])
-      if (!fav) return null
-      return jsx.jsx('span', { ref, 'data-fav-star': '', title: tr(t, 'row.star', '常用会话'), children: '⭐' })
+        return () => {
+          if (row) {
+            row.removeAttribute('data-fav-session')
+            row.removeAttribute('data-fav-infrequent')
+          }
+        }
+      }, [sessionId, fav, infrequent])
+      if (fav) return jsx.jsx('span', { ref, 'data-fav-star': '', title: tr(t, 'row.star', '常用会话'), children: '⭐' })
+      if (infrequent) return jsx.jsx('span', { ref, 'data-fav-infrequent-mark': '', title: tr(t, 'row.infrequent', '不常用会话'), children: '💤' })
+      // Need the ref attached even when neither mark is shown, so the effect can
+      // clean up data attributes on a later state change.
+      return jsx.jsx('span', { ref, style: { display: 'none' } })
     }
 
     /** More 菜单开关：只显示常用会话 */
@@ -140,10 +179,37 @@ window.__ModuleLoader__.load({
       })
     }
 
+    /** 省略号菜单项：标记 / 取消不常用 */
+    function InfrequentMenuItem({ sessionId, useMenuOpenState, t }) {
+      const snap = usePrefs()
+      const marked = (snap.infrequents || []).includes(sessionId)
+      const pair = useMenuOpenState ? useMenuOpenState() : null
+      const setMenuOpen = pair && pair[1]
+      return jsx.jsx(primitives.MenuItemButton, {
+        icon: jsx.jsx('span', { 'aria-hidden': 'true', children: marked ? '💤' : '🌙' }),
+        onSelect: () => {
+          if (setMenuOpen) setMenuOpen(false)
+          toggleInfrequent(sessionId)
+        },
+        children: tr(t, marked ? 'menu.uninfrequent' : 'menu.infrequent', marked ? '取消不常用标记' : '标记为不常用'),
+      })
+    }
+
+    /** More 菜单开关：隐藏不常用会话 */
+    function HideInfrequentAction({ t }) {
+      const snap = usePrefs()
+      const on = !!snap.hideInfrequent
+      return jsx.jsx(primitives.MenuItemButton, {
+        icon: jsx.jsx('span', { 'aria-hidden': 'true', children: on ? '✅' : '💤' }),
+        onSelect: toggleHideInfrequent,
+        children: tr(t, on ? 'menu.hideInfrequentOn' : 'menu.hideInfrequent', on ? '隐藏不常用会话（已开启）' : '隐藏不常用会话'),
+      })
+    }
+
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'favorite-sessions: dictionaries')
-      applyOnlyClass()
-      if (prefs.subscribe) ctx.effect(() => prefs.subscribe(() => applyOnlyClass()), 'favorite-sessions: only-class')
+      applyClasses()
+      if (prefs.subscribe) ctx.effect(() => prefs.subscribe(() => applyClasses()), 'favorite-sessions: filter-classes')
 
       ctx.slots.inject('sidebar.workspaces.session.menu.item', function* () {
         yield ctx.slots.register({
@@ -152,6 +218,12 @@ window.__ModuleLoader__.load({
           order: 60,
           locale: NS,
         }, FavoriteMenuItem)
+        yield ctx.slots.register({
+          name: 'sidebar.workspaces.session.menu.item',
+          id: 'infrequent',
+          order: 61,
+          locale: NS,
+        }, InfrequentMenuItem)
       })
 
       ctx.slots.inject('sidebar.session.row.leading', function* () {
@@ -169,6 +241,11 @@ window.__ModuleLoader__.load({
           id: 'favorite-only',
           locale: NS,
         }, OnlyFavoritesAction)
+        yield ctx.slots.register({
+          name: 'sidebar.panellist.actions',
+          id: 'hide-infrequent',
+          locale: NS,
+        }, HideInfrequentAction)
       })
     }
 
