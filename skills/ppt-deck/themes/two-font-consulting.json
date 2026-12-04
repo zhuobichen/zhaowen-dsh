@@ -1,0 +1,35 @@
+{
+  "id": "two-font-consulting",
+  "name": "双字体咨询版",
+  "source": "ppt-11 / Two-Font Consulting",
+  "fit": ["咨询报告", "高管汇报", "行业研究", "权威机构提案"],
+  "colors": {
+    "bg": "F7F5F0",
+    "ink": "051C2C",
+    "accent": "00805A",
+    "grid": "D8D3C8",
+    "muted": "6B6B6B"
+  },
+  "fonts": {
+    "cn": "Microsoft YaHei",
+    "latin": "Georgia",
+    "serif": "Georgia",
+    "mono": "Consolas"
+  },
+  "sizes": {
+    "h1": 48,
+    "h2": 22,
+    "num": 42,
+    "body": 13,
+    "small": 10,
+    "label": 10
+  },
+  "rules": {
+    "accent_only_one": true,
+    "no_gradient": true,
+    "no_shadow": true,
+    "title_align": "left",
+    "max_title_chars_per_line": 16,
+    "action_title": true
+  }
+}

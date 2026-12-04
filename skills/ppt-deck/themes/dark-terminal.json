@@ -1,0 +1,35 @@
+{
+  "id": "dark-terminal",
+  "name": "Neo-Swiss 暗色终端",
+  "source": "ppt-10 / Dark Hairline Terminal",
+  "fit": ["开发者工具", "技术产品发布", "技术路演", "工程向汇报"],
+  "colors": {
+    "bg": "0D0D0F",
+    "ink": "EDEDED",
+    "accent": "5B5BD6",
+    "grid": "262629",
+    "muted": "8A8A93"
+  },
+  "fonts": {
+    "cn": "Microsoft YaHei",
+    "latin": "Arial",
+    "mono": "Consolas"
+  },
+  "sizes": {
+    "h1": 50,
+    "h2": 22,
+    "num": 40,
+    "body": 13,
+    "small": 10,
+    "label": 10
+  },
+  "rules": {
+    "accent_only_one": true,
+    "no_gradient": true,
+    "no_shadow": true,
+    "no_rounded": true,
+    "title_align": "left",
+    "max_title_chars_per_line": 14,
+    "hairline": true
+  }
+}

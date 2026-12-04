@@ -1,0 +1,35 @@
+{
+  "id": "bento-grid",
+  "name": "Bento 便当格",
+  "source": "ppt-09 / Bento Grid",
+  "fit": ["产品功能汇总", "QBR 数据汇报", "销售成果页", "town hall 指标页"],
+  "colors": {
+    "bg": "F5F5F7",
+    "ink": "1D1D1F",
+    "accent": "0071E3",
+    "grid": "D2D2D7",
+    "muted": "6E6E73"
+  },
+  "fonts": {
+    "cn": "Microsoft YaHei",
+    "latin": "Arial",
+    "mono": "Consolas"
+  },
+  "sizes": {
+    "h1": 52,
+    "h2": 22,
+    "num": 46,
+    "body": 13,
+    "small": 10,
+    "label": 10
+  },
+  "rules": {
+    "accent_only_one": true,
+    "no_gradient": true,
+    "no_shadow": true,
+    "rounded": true,
+    "title_align": "left",
+    "max_title_chars_per_line": 12
+  },
+  "notes": "原风格用圆角卡片 + 微阴影。**当前版式引擎只画直角**（MSO_SHAPE.RECTANGLE），圆角未实现——用它渲染出来的 Bento 是直角版。要真圆角需要给版式函数加 corner radius 支持。"
+}

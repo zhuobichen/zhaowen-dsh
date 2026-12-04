@@ -1,0 +1,35 @@
+{
+  "id": "diagram-isotype",
+  "name": "图谱箭头企业版",
+  "source": "ppt-12 / Diagram-Driven Isotype",
+  "fit": ["平台/架构讲解", "客户旅程", "流程方法论", "生态地图"],
+  "colors": {
+    "bg": "FFFFFF",
+    "ink": "16325C",
+    "accent": "0070D2",
+    "grid": "D8DDE6",
+    "muted": "5A6B85"
+  },
+  "fonts": {
+    "cn": "Microsoft YaHei",
+    "latin": "Arial",
+    "mono": "Consolas"
+  },
+  "sizes": {
+    "h1": 50,
+    "h2": 23,
+    "num": 42,
+    "body": 14,
+    "small": 10,
+    "label": 10
+  },
+  "rules": {
+    "accent_only_one": true,
+    "no_gradient": true,
+    "no_shadow": true,
+    "no_rounded": true,
+    "title_align": "left",
+    "max_title_chars_per_line": 14,
+    "flow_first": true
+  }
+}

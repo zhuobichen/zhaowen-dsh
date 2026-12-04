@@ -53,6 +53,19 @@
 
 本仓库只做“放在一起”，不引入 workspace 依赖提升（各包包管理器不一样：`dsh-cc-tui` 用 pnpm，其余用 npm）。
 
+## 技能（skills/）
+
+除了插件，这里还放**技能包**——一份 `SKILL.md`（给 agent 读的规则与判据）+ 可选的脚本 / 模板，
+agent 在需要时按需加载，不占常驻上下文。它们平时住在 `$DSH_HOME/skills/`，
+仓库里的是源码，本机用 junction 链回去（`mklink /J %DSH_HOME%\skills\<name> <repo>\skills\<name>`）：
+
+| 目录 | 技能 | 是什么 |
+|---|---|---|
+| [`skills/ppt-deck`](skills/ppt-deck) | `ppt-deck` | 做能投屏的 PPT：8 个版式的几何引擎（**先量再画**，放不下直接进 `issues`）、`deck.json → pptx` + 渲染回读（页数/备注/图）、soffice 预览（自己带 profile 与 TMP，绕开本机 `~/.config` 不可写）、MiniMax 按页生图、组装代码静态审查 + 受限执行。四道验收门：`validate` / `render` / `preview` / `check` |
+| [`skills/project-workbench`](skills/project-workbench) | `project-workbench` | 外包/交付项目的文件化工作台：资料接入 → 信息对齐 → 人工确认 → 全周期规划 → 阶段计划 / 执行 → 质量门禁 → 人工评审 → 经验沉淀 → 结题归档。21 个脚手架/校验脚本（纯标准库）+ 18 份流程规则 + 26 个输出模板。源自 `zhuobichen/Workbench`（MIT © 2026 hyy1987，LICENSE 随包保留） |
+
+技能不经过 Loader：改文件即生效（下次被 `skill` 工具加载时读的就是新内容）。
+
 ## 安装
 
 > ⚠️ **`lib/` 不在仓库里**（`.gitignore` 忽略，`src/` 才是源码）。

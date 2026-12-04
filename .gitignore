@@ -13,3 +13,7 @@ lib/
 !/packages/dsh-web-search-yuanbao/lib/
 !/packages/dsh-web-search-yuanbao/lib/**
 .tmp-aibase
+
+# skills/ 下的 Python 技能跑完会留字节码缓存，不提交
+__pycache__/
+*.pyc

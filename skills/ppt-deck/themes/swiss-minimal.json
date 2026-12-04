@@ -1,0 +1,34 @@
+{
+  "id": "swiss-minimal",
+  "name": "瑞士机构极简",
+  "source": "ppt-16 / Institutional Swiss Minimal",
+  "fit": ["技术汇报", "投资路演", "标准商业提案", "问题-解法叙事"],
+  "colors": {
+    "bg": "FFFFFF",
+    "ink": "111111",
+    "accent": "FF5A3C",
+    "grid": "DDDDDD",
+    "muted": "666666"
+  },
+  "fonts": {
+    "cn": "Microsoft YaHei",
+    "latin": "Arial",
+    "mono": "Consolas"
+  },
+  "sizes": {
+    "h1": 54,
+    "h2": 24,
+    "num": 44,
+    "body": 14,
+    "small": 10,
+    "label": 11
+  },
+  "rules": {
+    "accent_only_one": true,
+    "no_gradient": true,
+    "no_shadow": true,
+    "no_rounded": true,
+    "title_align": "left",
+    "max_title_chars_per_line": 12
+  }
+}
