@@ -131,6 +131,7 @@ window.__ModuleLoader__.load({
       const fav = (snap.favorites || []).includes(sessionId)
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
+      // 图标语义：未标记时显示 ☆（点击后会变成 ⭐），已标记时显示 ⭐（当前状态）
       return jsx.jsx(primitives.MenuItemButton, {
         icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: fav ? '⭐' : '☆' }),
         onSelect: () => {
@@ -187,8 +188,10 @@ window.__ModuleLoader__.load({
       const marked = (snap.infrequents || []).includes(sessionId)
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
+      // 图标语义：未标记时显示 💤（点击后会变成这个状态），已标记时也显示 💤（当前状态）
+      // 文字区分动作：「标记为不常用」vs「取消不常用标记」
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: marked ? '💤' : '🌙' }),
+        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: '💤' }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
           toggleInfrequent(sessionId)
