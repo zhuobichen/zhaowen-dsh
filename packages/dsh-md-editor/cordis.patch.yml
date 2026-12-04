@@ -1,0 +1,7 @@
+# dsh-md-editor 的 bundle patch：只挂插件本体，不改宿主任何一行。
+# 宿主半身注册两条带鉴权的文件路由（load/save）；
+# 浏览器半身在官方 sidebar.right.tab.document.actions 槽位加「编辑」按钮。
+- insert:
+    - id: md-editor
+      name: '@zhuobichen/dsh-md-editor'
+      config: {}

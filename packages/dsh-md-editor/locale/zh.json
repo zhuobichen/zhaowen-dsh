@@ -1,0 +1,1 @@
+{"meta": {"title": "Markdown 编辑器", "description": "在右侧文档预览头部加「编辑」和「历史」按钮：整篇就地编辑 Markdown/文本文件（.md/.markdown/.mdx/.txt），Ctrl+S 保存写回磁盘。每次保存自动记录编辑历史（精确 diff + 前后快照，存于 $DSH_HOME，不需要 git）；AI 用 md_edit_history 工具直接读用户改了什么。历史面板可看每次保存的彩色 diff 并一键回滚。保存带版本冲突保护，保留换行符与 BOM，走会话沙箱策略，只读会话被拒绝。关闭或卸载即回到官方只读预览。"}}

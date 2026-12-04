@@ -1,0 +1,814 @@
+/**
+ * dsh-md-editor · Client half
+ *
+ * One job: an「编辑」button in the right-sidebar document preview's header
+ * (the official `sidebar.right.tab.document.actions` seat), and a full-text
+ * editor that overlays the preview body in place. The built-in renderers are
+ * untouched — the editor is a layer above them, so switching viewers, wrap,
+ * reload and the file navigator keep working exactly as shipped.
+ *
+ * Flow: click 编辑 → GET /api/load (full text + version) → the preview body is
+ * covered by a textarea editor → Ctrl+S / 保存 posts /api/save with the loaded
+ * version → on success the layer closes and the preview's own auto-refresh
+ * picks up the new file version. External changes surface as a conflict bar
+ * (reload disk / overwrite), never a silent clobber. Esc or 关闭 leaves; unsaved
+ * changes ask first.
+ *
+ * Module id must equal the package name (boot-graph contract).
+ */
+window.__ModuleLoader__.load({
+  id: '@zhuobichen/dsh-md-editor',
+  factory(require) {
+    var module = { exports: {} };
+    var exports = module.exports;
+    Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
+
+    const React = require('react');
+    const h = React.createElement;
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    const NS = 'mdEditor';
+    const API_LOAD = '/dsh-md-editor/api/load';
+    const API_SAVE = '/dsh-md-editor/api/save';
+    const API_HISTORY = '/dsh-md-editor/api/history';
+    const API_RESTORE = '/dsh-md-editor/api/restore';
+    const FILE_PREFIX = 'dsh-resource://file/';
+    const EDITABLE_SUFFIXES = ['.md', '.markdown', '.mdx', '.txt'];
+
+    // ------------------------------------------------------------------
+    // Copy. Resolved per render against the registered dictionary so a live
+    // locale switch follows; `tr` falls back when a slot omits locale props.
+    // ------------------------------------------------------------------
+    const zh = {
+      'meta.title': 'Markdown 编辑器',
+      'meta.description': '在右侧文档预览头部加「编辑」按钮：整篇就地编辑 Markdown/文本文件，Ctrl+S 保存写回磁盘；带版本冲突保护，保留原文件换行符与 BOM。只读会话会被沙箱拒绝。',
+      'button.edit': '编辑',
+      'button.editTitle': '编辑此文件（整篇源码）',
+      'editor.title': '编辑',
+      'editor.save': '保存',
+      'editor.saving': '保存中…',
+      'editor.saved': '已保存',
+      'editor.close': '关闭',
+      'editor.cancel': '取消',
+      'editor.loading': '正在读取文件…',
+      'editor.hint': 'Ctrl+S 保存 · Esc 关闭',
+      'editor.dirty': '有未保存修改',
+      'editor.lines': '行',
+      'editor.chars': '字符',
+      'conflict.text': '文件在别处被修改过',
+      'conflict.reload': '载入磁盘版本',
+      'conflict.overwrite': '仍然覆盖保存',
+      'confirm.discard': '有未保存的修改，确定关闭吗？',
+      'error.load': '读取失败',
+      'error.save': '保存失败',
+      'error.retry': '重试',
+      'error.notEditable': '此文件类型不支持编辑',
+      'error.readonly': '当前会话为只读模式，保存被沙箱拒绝',
+      'history.button': '历史',
+      'history.title': '编辑历史',
+      'history.empty': '还没有保存记录',
+      'history.loading': '正在读取历史…',
+      'history.back': '返回列表',
+      'history.restore': '回滚到此版本',
+      'history.restoreConfirm': '把文件回滚到这个版本？当前内容会先记入历史。',
+      'history.restored': '已回滚',
+      'history.close': '关闭历史',
+      'history.aiHint': 'AI 可用 md_edit_history 工具直接读这些 diff',
+    };
+    const en = {
+      'meta.title': 'Markdown editor',
+      'meta.description': 'Adds an Edit button to the right-sidebar document preview header: edit the whole Markdown/text file in place, Ctrl+S writes it back to disk with version-conflict protection, preserving line endings and BOM. Read-only sessions are refused by the sandbox.',
+      'button.edit': 'Edit',
+      'button.editTitle': 'Edit this file (full source)',
+      'editor.title': 'Editing',
+      'editor.save': 'Save',
+      'editor.saving': 'Saving…',
+      'editor.saved': 'Saved',
+      'editor.close': 'Close',
+      'editor.cancel': 'Cancel',
+      'editor.loading': 'Loading file…',
+      'editor.hint': 'Ctrl+S save · Esc close',
+      'editor.dirty': 'Unsaved changes',
+      'editor.lines': 'lines',
+      'editor.chars': 'chars',
+      'conflict.text': 'The file was changed elsewhere',
+      'conflict.reload': 'Load disk version',
+      'conflict.overwrite': 'Overwrite anyway',
+      'confirm.discard': 'There are unsaved changes. Close anyway?',
+      'error.load': 'Load failed',
+      'error.save': 'Save failed',
+      'error.retry': 'Retry',
+      'error.notEditable': 'This file type is not editable',
+      'error.readonly': 'This session is read-only; the sandbox refused the save',
+      'history.button': 'History',
+      'history.title': 'Edit history',
+      'history.empty': 'No saves recorded yet',
+      'history.loading': 'Loading history…',
+      'history.back': 'Back to list',
+      'history.restore': 'Restore this version',
+      'history.restoreConfirm': 'Restore the file to this version? The current content is recorded first.',
+      'history.restored': 'Restored',
+      'history.close': 'Close history',
+      'history.aiHint': 'The AI can read these diffs via the md_edit_history tool',
+    };
+
+    // ------------------------------------------------------------------
+    // File address grammar (mirrors dsh-util-workspace-path): the preview
+    // root carries the tab's full resource address in data-textpreview-url.
+    // ------------------------------------------------------------------
+    function parseFileAddress(address) {
+      try {
+        if (typeof address !== 'string' || !address.startsWith(FILE_PREFIX)) return undefined;
+        const end = address.search(/[?#]/);
+        const rest = address.slice(FILE_PREFIX.length, end === -1 ? undefined : end);
+        const slash = rest.indexOf('/');
+        if (slash === -1 || rest.slice(0, slash) !== 'session') return undefined;
+        const body = rest.slice(slash + 1);
+        const first = body.indexOf('/');
+        if (first === -1) return undefined;
+        const sessionId = body.slice(0, first);
+        const path = body.slice(first + 1);
+        if (!sessionId || !path) return undefined;
+        return {
+          sessionId: decodeURIComponent(sessionId),
+          path: path.split('/').map(decodeURIComponent).join('/'),
+        };
+      } catch { return undefined; }
+    }
+
+    function suffixOf(path) {
+      const name = String(path).replaceAll('\\', '/').split('/').pop() || '';
+      const dot = name.lastIndexOf('.');
+      return dot <= 0 ? '' : name.slice(dot).toLowerCase();
+    }
+    const isEditablePath = (path) => EDITABLE_SUFFIXES.includes(suffixOf(path));
+
+    // ------------------------------------------------------------------
+    // Styles: theme tokens only, injected once under our own prefix.
+    // ------------------------------------------------------------------
+    const CSS = `
+.mdedit-btn{display:inline-flex;align-items:center;gap:4px;flex:none;height:28px;padding:0 9px;
+  appearance:none;border:0.5px solid var(--dsw-alias-border-l4,rgba(128,128,128,.35));border-radius:var(--dsw-radius-sm,6px);
+  background:transparent;color:var(--dsw-alias-label-primary,inherit);cursor:pointer;
+  font:11px/16px var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);white-space:nowrap}
+.mdedit-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
+.mdedit-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4d6bfe);outline-offset:1px}
+.mdedit-btn svg{flex:none;opacity:.75}
+.mdedit-layer{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;min-height:0;
+  background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#222);
+  font-family:var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif)}
+.mdedit-head{display:flex;align-items:center;gap:8px;flex:none;height:36px;padding:0 10px;
+  border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));font-size:12px}
+.mdedit-head-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}
+.mdedit-head-meta{color:var(--dsw-alias-label-tertiary,#999);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mdedit-head-grow{flex:1;min-width:0}
+.mdedit-status{font-size:11px;color:var(--dsw-alias-label-secondary,#666);white-space:nowrap}
+.mdedit-status[data-kind="error"]{color:var(--dsw-alias-danger,#d4380d)}
+.mdedit-status[data-kind="saved"]{color:var(--dsw-alias-success,#389e0d)}
+.mdedit-ib{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:26px;padding:0 10px;
+  appearance:none;border:0.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.14));border-radius:var(--dsw-radius-sm,6px);
+  background:var(--dsw-alias-bg-layer-2,#f5f5f5);color:var(--dsw-alias-label-primary,#222);cursor:pointer;font-size:12px;white-space:nowrap}
+.mdedit-ib:hover:not(:disabled){background:var(--dsw-alias-bg-layer-3,#ececec)}
+.mdedit-ib:disabled{opacity:.55;cursor:default}
+.mdedit-ib[data-primary="true"]{background:var(--dsw-alias-brand-primary,#4d6bfe);border-color:transparent;color:#fff}
+.mdedit-ib[data-primary="true"]:hover:not(:disabled){filter:brightness(1.08)}
+.mdedit-bar{display:flex;align-items:center;gap:8px;flex:none;padding:6px 10px;font-size:12px;
+  background:var(--dsw-alias-bg-layer-2,#f7f7f7);border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+.mdedit-bar[data-kind="conflict"]{background:var(--dsw-alias-warning-bg,#fff7e6);color:var(--dsw-alias-label-primary,#222)}
+.mdedit-bar[data-kind="error"]{background:var(--dsw-alias-danger-bg,#fff1f0);color:var(--dsw-alias-danger,#d4380d)}
+.mdedit-bar-grow{flex:1;min-width:0}
+.mdedit-text{flex:1 1 auto;min-height:0;width:100%;box-sizing:border-box;resize:none;border:0;outline:none;
+  padding:12px 14px;background:transparent;color:var(--dsw-alias-label-primary,#222);
+  font:13px/1.7 var(--dsw-font-mono,ui-monospace,Consolas,"Courier New",monospace);
+  white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+.mdedit-text::placeholder{color:var(--dsw-alias-label-tertiary,#999)}
+.mdedit-foot{display:flex;align-items:center;gap:10px;flex:none;height:30px;padding:0 12px;
+  border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
+  color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
+.mdedit-foot-grow{flex:1}
+.mdedit-center{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary,#666);font-size:13px}
+.mdedit-hist-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 0}
+.mdedit-hist-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:7px 12px;
+  appearance:none;border:0;background:transparent;cursor:pointer;text-align:left;
+  color:var(--dsw-alias-label-primary,inherit);font:12px/1.5 var(--dsw-font-family,inherit)}
+.mdedit-hist-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.08))}
+.mdedit-hist-time{flex:none;color:var(--dsw-alias-label-secondary,#666);font-variant-numeric:tabular-nums}
+.mdedit-hist-stats{flex:none;font-variant-numeric:tabular-nums;font-size:11px}
+.mdedit-hist-add{color:var(--dsw-alias-success,#389e0d)}
+.mdedit-hist-del{color:var(--dsw-alias-danger,#d4380d)}
+.mdedit-hist-src{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
+.mdedit-diff{flex:1 1 auto;min-height:0;overflow:auto;margin:0;padding:10px 12px;
+  font:12px/1.6 var(--dsw-font-mono,ui-monospace,Consolas,monospace);white-space:pre-wrap;overflow-wrap:anywhere}
+.mdedit-diff-line{display:block;padding:0 6px;border-radius:3px}
+.mdedit-diff-line[data-kind="add"]{background:var(--dsw-alias-success-bg,rgba(56,158,13,.12));color:var(--dsw-alias-success,#389e0d)}
+.mdedit-diff-line[data-kind="del"]{background:var(--dsw-alias-danger-bg,rgba(212,56,13,.10));color:var(--dsw-alias-danger,#d4380d)}
+.mdedit-diff-line[data-kind="hunk"]{color:var(--dsw-alias-brand-primary,#4d6bfe);margin-top:6px}
+.mdedit-hist-note{flex:none;padding:5px 12px;color:var(--dsw-alias-label-tertiary,#999);font-size:11px;
+  border-top:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.15))}
+`;
+    const CSS_ID = '@zhuobichen/dsh-md-editor/style';
+    function ensureStyles() {
+      if (typeof document === 'undefined') return;
+      if (document.querySelector('style[data-plugin-css=' + JSON.stringify(CSS_ID) + ']') !== null) return;
+      const tag = document.createElement('style');
+      tag.dataset.plugin = '@zhuobichen/dsh-md-editor';
+      tag.dataset.pluginCss = CSS_ID;
+      tag.textContent = CSS;
+      document.head.appendChild(tag);
+    }
+
+    const tr = (t, key, fallback) => (typeof t === 'function' ? t(key) : fallback);
+
+    // ------------------------------------------------------------------
+    // Small inline SVG glyphs (14px, stroke currentColor).
+    // ------------------------------------------------------------------
+    function glyph(paths, size) {
+      return h('svg', {
+        viewBox: '0 0 16 16', width: size || 14, height: size || 14,
+        fill: 'none', stroke: 'currentColor', strokeWidth: 1.4,
+        strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false,
+      }, paths.map((d, i) => h('path', { key: i, d })));
+    }
+    const PENCIL = ['M11.2 1.8l3 3L5.1 13.9 2 14.4l.5-3.1z', 'M9.5 3.5l3 3'];
+    const XMARK = ['M4.2 4.2l7.6 7.6', 'M11.8 4.2l-7.6 7.6'];
+    const CLOCK = ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M8 4.5V8l2.4 1.6'];
+
+    // ------------------------------------------------------------------
+    // History panel: revision list → per-revision diff → restore. Reads the
+    // same store the agent's md_edit_history tool reads.
+    // ------------------------------------------------------------------
+    function formatTime(iso) {
+      try {
+        const d = new Date(iso);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      } catch { return String(iso); }
+    }
+
+    function DiffView({ diff }) {
+      if (!diff) return h('div', { className: 'mdedit-center' }, '(no textual change)');
+      const lines = diff.split('\n');
+      return h('pre', { className: 'mdedit-diff' }, lines.map((line, i) => {
+        const kind = line.startsWith('@@') ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'ctx';
+        return h('span', { key: i, className: 'mdedit-diff-line', 'data-kind': kind }, line + '\n');
+      }));
+    }
+
+    function HistoryPanel({ file, labels, onClose, onRestored }) {
+      const [phase, setPhase] = useState('loading'); // loading | list | detail | error
+      const [revisions, setRevisions] = useState([]);
+      const [detail, setDetail] = useState(null);
+      const [error, setError] = useState('');
+      const [restoring, setRestoring] = useState(false);
+      const mountedRef = useRef(true);
+      useEffect(() => () => { mountedRef.current = false; }, []);
+
+      const loadList = useCallback(async () => {
+        setPhase('loading');
+        try {
+          const url = API_HISTORY + '?sessionId=' + encodeURIComponent(file.sessionId) + '&path=' + encodeURIComponent(file.path);
+          const res = await fetch(url, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          if (!data || data.ok !== true) {
+            setError((data && (data.error || data.code)) || ('HTTP ' + res.status));
+            setPhase('error');
+            return;
+          }
+          setRevisions(data.revisions || []);
+          setDetail(null);
+          setPhase('list');
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setError(String((err && err.message) || err));
+          setPhase('error');
+        }
+      }, [file.sessionId, file.path]);
+
+      useEffect(() => { void loadList(); }, [loadList]);
+
+      const openDetail = useCallback(async (id) => {
+        setPhase('loading');
+        try {
+          const url = API_HISTORY + '?sessionId=' + encodeURIComponent(file.sessionId)
+            + '&path=' + encodeURIComponent(file.path) + '&id=' + encodeURIComponent(id);
+          const res = await fetch(url, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          if (!data || data.ok !== true) {
+            setError((data && (data.error || data.code)) || ('HTTP ' + res.status));
+            setPhase('error');
+            return;
+          }
+          setDetail(data.revision);
+          setPhase('detail');
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setError(String((err && err.message) || err));
+          setPhase('error');
+        }
+      }, [file.sessionId, file.path]);
+
+      const restore = useCallback(async () => {
+        if (detail === null || restoring) return;
+        if (typeof window !== 'undefined' && !window.confirm(labels.restoreConfirm)) return;
+        setRestoring(true);
+        try {
+          const res = await fetch(API_RESTORE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId: file.sessionId, path: file.path, id: detail.id }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          if (data && data.ok === true) {
+            onRestored();
+            onClose();
+            return;
+          }
+          setError((data && (data.error || data.code)) || ('HTTP ' + res.status));
+          setPhase('error');
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setError(String((err && err.message) || err));
+          setPhase('error');
+        } finally {
+          if (mountedRef.current) setRestoring(false);
+        }
+      }, [detail, restoring, labels, file.sessionId, file.path, onRestored, onClose]);
+
+      const head = h('div', { className: 'mdedit-head' }, [
+        h('span', { key: 't', className: 'mdedit-head-title' }, labels.histTitle),
+        h('span', { key: 'g', className: 'mdedit-head-grow' }),
+        phase === 'detail'
+          ? h('button', {
+            key: 'back', type: 'button', className: 'mdedit-ib',
+            onClick: () => { void loadList(); },
+          }, labels.histBack)
+          : null,
+        phase === 'detail' && detail !== null
+          ? h('button', {
+            key: 'restore', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
+            disabled: restoring,
+            onClick: () => { void restore(); },
+          }, labels.histRestore)
+          : null,
+        h('button', {
+          key: 'close', type: 'button', className: 'mdedit-ib',
+          onClick: onClose, 'aria-label': labels.histClose, title: labels.histClose,
+        }, [glyph(XMARK, 12), labels.histClose]),
+      ]);
+
+      const body = phase === 'loading'
+        ? h('div', { className: 'mdedit-center' }, labels.histLoading)
+        : phase === 'error'
+          ? h('div', { className: 'mdedit-center' }, [
+            h('span', { key: 'm' }, error + ' '),
+            h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void loadList(); } }, labels.retry),
+          ])
+          : phase === 'detail' && detail !== null
+            ? h(DiffView, { diff: detail.diff })
+            : revisions.length === 0
+              ? h('div', { className: 'mdedit-center' }, labels.histEmpty)
+              : h('div', { className: 'mdedit-hist-list', role: 'list' }, revisions.map((rev) => h('button', {
+                key: rev.id, type: 'button', className: 'mdedit-hist-row', role: 'listitem',
+                onClick: () => { void openDetail(rev.id); },
+              }, [
+                h('span', { key: 't', className: 'mdedit-hist-time' }, formatTime(rev.at)),
+                h('span', { key: 's', className: 'mdedit-hist-stats' }, [
+                  h('span', { key: 'a', className: 'mdedit-hist-add' }, '+' + rev.added),
+                  ' ',
+                  h('span', { key: 'd', className: 'mdedit-hist-del' }, '-' + rev.removed),
+                ]),
+                h('span', { key: 'src', className: 'mdedit-hist-src' }, rev.source),
+              ])));
+
+      const note = h('div', { className: 'mdedit-hist-note' }, labels.histAiHint);
+
+      return h('div', {
+        className: 'mdedit-layer',
+        'data-mdedit-history': true,
+        onKeyDownCapture: (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        },
+      }, [head, body, note]);
+    }
+
+    // ------------------------------------------------------------------
+    // Editor overlay. Mounted inside the preview's content row (which is
+    // position:relative), covering the rendered body while editing.
+    // ------------------------------------------------------------------
+    function EditorLayer({ file, getLabels, onClose }) {
+      const labels = getLabels();
+      const [phase, setPhase] = useState('loading'); // loading | ready | load-error
+      const [text, setText] = useState('');
+      const [baseVersion, setBaseVersion] = useState(null);
+      const [savedText, setSavedText] = useState('');
+      const [status, setStatus] = useState({ kind: 'idle' }); // idle|saving|saved|error
+      const [bar, setBar] = useState(null); // {kind:'conflict'|'error', message}
+      const [loadError, setLoadError] = useState('');
+      const areaRef = useRef(null);
+      const mountedRef = useRef(true);
+      useEffect(() => () => { mountedRef.current = false; }, []);
+      // Copy resolves through the getter on every render; callbacks read the
+      // ref so a locale switch never leaves them holding an expired snapshot.
+      const labelsRef = useRef(labels);
+      labelsRef.current = labels;
+      const stateRef = useRef({});
+      stateRef.current = { text, savedText, phase, status };
+
+      const dirty = phase === 'ready' && text !== savedText;
+
+      const load = useCallback(async () => {
+        setPhase('loading');
+        setBar(null);
+        setStatus({ kind: 'idle' });
+        try {
+          const url = API_LOAD + '?sessionId=' + encodeURIComponent(file.sessionId) + '&path=' + encodeURIComponent(file.path);
+          const res = await fetch(url, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!data || data.ok !== true) {
+            setLoadError((data && (data.error || data.code)) || ('HTTP ' + res.status));
+            setPhase('load-error');
+            return;
+          }
+          setText(data.text);
+          setSavedText(data.text);
+          setBaseVersion(data.version);
+          setPhase('ready');
+          requestAnimationFrame(() => { if (areaRef.current) areaRef.current.focus(); });
+        } catch (error) {
+          setLoadError(String((error && error.message) || error));
+          setPhase('load-error');
+        }
+      }, [file.sessionId, file.path]);
+
+      useEffect(() => { void load(); }, [load]);
+
+      const save = useCallback(async (force) => {
+        const s = stateRef.current;
+        if (s.phase !== 'ready' || s.status.kind === 'saving') return;
+        setStatus({ kind: 'saving' });
+        const sentText = s.text;
+        try {
+          const res = await fetch(API_SAVE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              sessionId: file.sessionId,
+              path: file.path,
+              content: sentText,
+              baseVersion,
+              force: force === true,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return data && data.ok === true;
+          if (data && data.ok === true) {
+            // Only the exact sent snapshot is durable; typing during the save
+            // keeps the layer dirty.
+            setSavedText(sentText);
+            setBaseVersion(data.version);
+            setBar(null);
+            setStatus({ kind: 'saved' });
+            return true;
+          }
+          if (data && data.code === 'conflict') {
+            setBar({ kind: 'conflict', message: labelsRef.current.conflictText });
+            setStatus({ kind: 'idle' });
+            return false;
+          }
+          const message = (data && (data.error || data.code)) || ('HTTP ' + res.status);
+          setBar({ kind: 'error', message: labelsRef.current.errorSave + ': ' + message });
+          setStatus({ kind: 'error', message });
+          return false;
+        } catch (error) {
+          if (!mountedRef.current) return false;
+          const message = String((error && error.message) || error);
+          setBar({ kind: 'error', message: labelsRef.current.errorSave + ': ' + message });
+          setStatus({ kind: 'error', message });
+          return false;
+        }
+      }, [file.sessionId, file.path, baseVersion]);
+
+      const requestClose = useCallback(() => {
+        const s = stateRef.current;
+        // A save in flight owns the layer until it settles: closing now would
+        // race the write and strand its result on an unmounted root.
+        if (s.status.kind === 'saving') return;
+        if (s.phase === 'ready' && s.text !== s.savedText) {
+          if (typeof window !== 'undefined' && !window.confirm(labelsRef.current.confirmDiscard)) return;
+        }
+        onClose();
+      }, [onClose]);
+
+      // Ctrl+S saves; Esc closes (with the unsaved-changes guard). Capture on
+      // the layer so the host's page shortcuts do not also fire.
+      const onKeyDown = useCallback((event) => {
+        if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          event.stopPropagation();
+          void save(false);
+          return;
+        }
+        if (event.key === 'Escape') {
+          // Esc closes only from the text area; on a button it stays native.
+          if (event.target !== areaRef.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          requestClose();
+        }
+      }, [save, requestClose]);
+
+      // Tab inserts two spaces instead of leaving the editor.
+      const onAreaKeyDown = useCallback((event) => {
+        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        const area = event.currentTarget;
+        const start = area.selectionStart;
+        const end = area.selectionEnd;
+        const next = area.value.slice(0, start) + '  ' + area.value.slice(end);
+        setText(next);
+        requestAnimationFrame(() => {
+          area.selectionStart = area.selectionEnd = start + 2;
+        });
+      }, []);
+
+      const lineCount = text.split('\n').length;
+      const statusNode = status.kind === 'saving'
+        ? h('span', { className: 'mdedit-status', 'data-kind': 'saving' }, labels.saving)
+        : status.kind === 'saved'
+          ? h('span', { className: 'mdedit-status', 'data-kind': 'saved' }, labels.saved)
+          : dirty
+            ? h('span', { className: 'mdedit-status', 'data-kind': 'dirty' }, labels.dirty)
+            : null;
+
+      const head = h('div', { className: 'mdedit-head' }, [
+        h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.title + ' · ' + (file.path.split('/').pop() || file.path)),
+        h('span', { key: 'g', className: 'mdedit-head-grow' }),
+        statusNode,
+        h('button', {
+          key: 'save', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
+          disabled: phase !== 'ready' || status.kind === 'saving' || !dirty,
+          onClick: () => { void save(false); },
+        }, labels.save),
+        h('button', {
+          key: 'close', type: 'button', className: 'mdedit-ib',
+          disabled: status.kind === 'saving',
+          onClick: requestClose, 'aria-label': labels.close, title: labels.close,
+        }, [glyph(XMARK, 12), labels.close]),
+      ]);
+
+      const barNode = bar === null ? null : h('div', { className: 'mdedit-bar', 'data-kind': bar.kind }, [
+        h('span', { key: 'm', className: 'mdedit-bar-grow' }, bar.message),
+        bar.kind === 'conflict'
+          ? h('button', {
+            key: 'r', type: 'button', className: 'mdedit-ib',
+            onClick: () => {
+              const s = stateRef.current;
+              // Reloading replaces the draft; ask before discarding edits.
+              if (s.text !== s.savedText && typeof window !== 'undefined'
+                && !window.confirm(labelsRef.current.confirmDiscard)) return;
+              void load();
+            },
+          }, labels.conflictReload)
+          : h('button', {
+            key: 'r', type: 'button', className: 'mdedit-ib',
+            onClick: () => { void load(); },
+          }, labels.retry),
+        bar.kind === 'conflict'
+          ? h('button', {
+            key: 'o', type: 'button', className: 'mdedit-ib',
+            onClick: () => { void save(true); },
+          }, labels.conflictOverwrite)
+          : null,
+      ]);
+
+      const body = phase === 'loading'
+        ? h('div', { className: 'mdedit-center' }, labels.loading)
+        : phase === 'load-error'
+          ? h('div', { className: 'mdedit-center' }, [
+            h('span', { key: 'm' }, labels.errorLoad + ': ' + loadError + ' '),
+            h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void load(); } }, labels.retry),
+          ])
+          : h('textarea', {
+            ref: areaRef,
+            className: 'mdedit-text',
+            value: text,
+            spellCheck: false,
+            autoCapitalize: 'off',
+            autoCorrect: 'off',
+            wrap: 'soft',
+            onChange: (event) => {
+              setText(event.target.value);
+              if (status.kind === 'saved') setStatus({ kind: 'idle' });
+              // Typing again clears a stale save-error bar; conflicts stay
+              // until resolved because they concern the disk, not the draft.
+              if (bar !== null && bar.kind === 'error') setBar(null);
+            },
+            onKeyDown: onAreaKeyDown,
+            'aria-label': labels.title,
+          });
+
+      const foot = h('div', { className: 'mdedit-foot' }, [
+        h('span', { key: 'c' }, lineCount + ' ' + labels.lines + ' · ' + text.length + ' ' + labels.chars),
+        h('span', { key: 'g', className: 'mdedit-foot-grow' }),
+        h('span', { key: 'h' }, labels.hint),
+      ]);
+
+      return h('div', {
+        className: 'mdedit-layer',
+        'data-mdedit-layer': true,
+        onKeyDownCapture: onKeyDown,
+      }, [head, barNode, body, foot].filter(Boolean));
+    }
+
+    // ------------------------------------------------------------------
+    // The header button (official actions seat). On click it finds the
+    // preview root through its own DOM ancestry — the seat renders inside
+    // the preview header — reads the tab's resource address from the root's
+    // data-textpreview-url, and mounts the editor layer into the preview's
+    // content row via a React portal-free approach: a sibling component
+    // rendered by the same entry is not possible across seats, so the layer
+    // is mounted with createRoot into the content row and cleaned up on close.
+    // ------------------------------------------------------------------
+    function EditButton(props) {
+      const t = props.t;
+      const absolutePath = props.absolutePath;
+      const [editing, setEditing] = useState(false);
+      const [historyOpen, setHistoryOpen] = useState(false);
+      const mountRef = useRef(null); // { root, container }
+      const histMountRef = useRef(null);
+      const btnRef = useRef(null);
+      const histBtnRef = useRef(null);
+
+      // A getter, not a snapshot: the editor lives in its own React root and
+      // resolves copy through this on every render, so a live locale switch
+      // reaches it too.
+      const labelsRef = useRef(null);
+      labelsRef.current = () => ({
+        title: tr(t, 'editor.title', zh['editor.title']),
+        save: tr(t, 'editor.save', zh['editor.save']),
+        saving: tr(t, 'editor.saving', zh['editor.saving']),
+        saved: tr(t, 'editor.saved', zh['editor.saved']),
+        close: tr(t, 'editor.close', zh['editor.close']),
+        loading: tr(t, 'editor.loading', zh['editor.loading']),
+        hint: tr(t, 'editor.hint', zh['editor.hint']),
+        dirty: tr(t, 'editor.dirty', zh['editor.dirty']),
+        lines: tr(t, 'editor.lines', zh['editor.lines']),
+        chars: tr(t, 'editor.chars', zh['editor.chars']),
+        conflictText: tr(t, 'conflict.text', zh['conflict.text']),
+        conflictReload: tr(t, 'conflict.reload', zh['conflict.reload']),
+        conflictOverwrite: tr(t, 'conflict.overwrite', zh['conflict.overwrite']),
+        confirmDiscard: tr(t, 'confirm.discard', zh['confirm.discard']),
+        errorLoad: tr(t, 'error.load', zh['error.load']),
+        errorSave: tr(t, 'error.save', zh['error.save']),
+        retry: tr(t, 'error.retry', zh['error.retry']),
+        histTitle: tr(t, 'history.title', zh['history.title']),
+        histEmpty: tr(t, 'history.empty', zh['history.empty']),
+        histLoading: tr(t, 'history.loading', zh['history.loading']),
+        histBack: tr(t, 'history.back', zh['history.back']),
+        histRestore: tr(t, 'history.restore', zh['history.restore']),
+        restoreConfirm: tr(t, 'history.restoreConfirm', zh['history.restoreConfirm']),
+        histClose: tr(t, 'history.close', zh['history.close']),
+        histAiHint: tr(t, 'history.aiHint', zh['history.aiHint']),
+      });
+
+      const unmountNow = useCallback((mount) => {
+        // Deferred: React forbids synchronous unmount of one root during
+        // another root's render/commit (tab switch, viewer change).
+        setTimeout(() => {
+          try { mount.root.unmount(); } catch { /* already gone */ }
+          if (mount.container.parentNode) mount.container.parentNode.removeChild(mount.container);
+        }, 0);
+      }, []);
+
+      const teardown = useCallback(() => {
+        const mount = mountRef.current;
+        mountRef.current = null;
+        if (mount) unmountNow(mount);
+        setEditing(false);
+      }, [unmountNow]);
+
+      const histTeardown = useCallback(() => {
+        const mount = histMountRef.current;
+        histMountRef.current = null;
+        if (mount) unmountNow(mount);
+        setHistoryOpen(false);
+      }, [unmountNow]);
+
+      // Clean up when the button itself unmounts (tab closed / viewer switched).
+      useEffect(() => () => {
+        const mount = mountRef.current;
+        mountRef.current = null;
+        if (mount) unmountNow(mount);
+        const hist = histMountRef.current;
+        histMountRef.current = null;
+        if (hist) unmountNow(hist);
+      }, [unmountNow]);
+
+      /** Locate the preview root + content row from one of our buttons. */
+      const locatePreview = useCallback((button) => {
+        if (!button) return undefined;
+        const root = button.closest('[data-textpreview-url]');
+        if (!root) return undefined;
+        const address = root.getAttribute('data-textpreview-url');
+        const file = parseFileAddress(address);
+        if (!file) return undefined;
+        const content = root.querySelector('[data-textpreview-content]');
+        if (!content) return undefined;
+        return { file, content };
+      }, []);
+
+      const mountLayer = useCallback((content, element) => {
+        const ReactDOM = require('react-dom/client');
+        const container = document.createElement('div');
+        container.setAttribute('data-mdedit-mount', '');
+        container.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;';
+        content.appendChild(container);
+        const reactRoot = ReactDOM.createRoot(container);
+        reactRoot.render(element);
+        return { root: reactRoot, container };
+      }, []);
+
+      const open = useCallback(() => {
+        if (mountRef.current) return;
+        const located = locatePreview(btnRef.current);
+        if (!located) return;
+        // The editor covers the history panel; close it first.
+        histTeardown();
+        mountRef.current = mountLayer(located.content, h(EditorLayer, {
+          file: located.file,
+          getLabels: () => labelsRef.current(),
+          onClose: teardown,
+        }));
+        setEditing(true);
+      }, [locatePreview, mountLayer, teardown, histTeardown]);
+
+      const openHistory = useCallback(() => {
+        if (histMountRef.current) return;
+        const located = locatePreview(histBtnRef.current);
+        if (!located) return;
+        // History replaces the editor layer; unsaved edits are guarded by the
+        // editor's own close path, so only open when no editor is mounted.
+        if (mountRef.current) return;
+        histMountRef.current = mountLayer(located.content, h(HistoryPanel, {
+          file: located.file,
+          labels: labelsRef.current(),
+          onClose: histTeardown,
+          onRestored: () => { /* the preview's auto-refresh picks up the write */ },
+        }));
+        setHistoryOpen(true);
+      }, [locatePreview, mountLayer, histTeardown]);
+
+      if (typeof absolutePath !== 'string' || !isEditablePath(absolutePath)) return null;
+
+      return h(React.Fragment, null, [
+        h('button', {
+          key: 'edit',
+          ref: btnRef,
+          type: 'button',
+          className: 'mdedit-btn',
+          'data-mdedit-edit': true,
+          'aria-pressed': editing,
+          title: tr(t, 'button.editTitle', zh['button.editTitle']),
+          onClick: open,
+        }, [glyph(PENCIL, 12), tr(t, 'button.edit', zh['button.edit'])]),
+        h('button', {
+          key: 'history',
+          ref: histBtnRef,
+          type: 'button',
+          className: 'mdedit-btn',
+          'data-mdedit-history-button': true,
+          'aria-pressed': historyOpen,
+          disabled: editing,
+          title: tr(t, 'history.title', zh['history.title']),
+          onClick: openHistory,
+        }, [glyph(CLOCK, 12), tr(t, 'history.button', zh['history.button'])]),
+      ]);
+    }
+
+    function apply(ctx) {
+      ensureStyles();
+      ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'md-editor: dictionaries');
+      ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
+        name: 'sidebar.right.tab.document.actions',
+        id: 'md-editor',
+        order: 50,
+        locale: NS,
+      }, EditButton));
+    }
+
+    exports.apply = apply;
+    exports.inject = ['slots', 'locale'];
+    // Test hooks: pure helpers pinned by the smoke tests.
+    exports.parseFileAddress = parseFileAddress;
+    exports.isEditablePath = isEditablePath;
+    return module.exports;
+  },
+});
