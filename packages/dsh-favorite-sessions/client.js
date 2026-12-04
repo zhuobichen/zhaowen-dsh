@@ -111,7 +111,7 @@ window.__ModuleLoader__.load({
       '[data-fav-star]{font-size:12px;line-height:1;margin-right:3px;user-select:none;color:var(--dsw-alias-accent,#e5a100)}',
       '[data-fav-infrequent-mark]{font-size:11px;line-height:1;margin-right:3px;user-select:none;opacity:.6}',
       /* 菜单图标统一尺寸，避免 emoji 大小不一致 */
-      '.dsh-fav-menu-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;font-size:14px;line-height:1}',
+      '.dsh-fav-menu-icon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;font-size:16px;line-height:1}',
     ].join('\n')
     const cssId = '@zhuobichen/dsh-favorite-sessions/style'
     if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(cssId) + ']') === null) {
