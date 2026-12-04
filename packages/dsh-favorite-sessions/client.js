@@ -131,15 +131,9 @@ window.__ModuleLoader__.load({
       const fav = (snap.favorites || []).includes(sessionId)
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
-      // 图标语义：已标记显示 ⭐（彩色 emoji），未标记显示 ☆ + 灰色文字色
-      // Windows/某些系统会把 ★ 也渲染成彩色 emoji，所以用空心 ☆ + 明确灰色确保区分
+      // 图标统一用 ⭐ 彩色 emoji，靠文字区分动作（「标记」vs「取消」）
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', {
-          className: 'dsh-fav-menu-icon',
-          'aria-hidden': 'true',
-          style: fav ? {} : { color: '#999' },
-          children: fav ? '⭐' : '☆',
-        }),
+        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: '⭐' }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
           toggleFav(sessionId)
@@ -194,8 +188,7 @@ window.__ModuleLoader__.load({
       const marked = (snap.infrequents || []).includes(sessionId)
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
-      // 图标语义：未标记时显示 💤（点击后会变成这个状态），已标记时也显示 💤（当前状态）
-      // 文字区分动作：「标记为不常用」vs「取消不常用标记」
+      // 图标统一用 💤，靠文字区分动作（「标记」vs「取消」）
       return jsx.jsx(primitives.MenuItemButton, {
         icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: '💤' }),
         onSelect: () => {
