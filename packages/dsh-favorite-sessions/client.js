@@ -132,8 +132,14 @@ window.__ModuleLoader__.load({
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
       // 图标语义：未标记时显示 ☆（点击后会变成 ⭐），已标记时显示 ⭐（当前状态）
+      // ⭐ 是彩色 emoji，☆ 是单色字符；给 ☆ 加金色让它看起来像「待点亮」的星星
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: fav ? '⭐' : '☆' }),
+        icon: jsx.jsx('span', {
+          className: 'dsh-fav-menu-icon',
+          'aria-hidden': 'true',
+          style: fav ? {} : { color: '#e5a100' },
+          children: fav ? '⭐' : '☆',
+        }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
           toggleFav(sessionId)
