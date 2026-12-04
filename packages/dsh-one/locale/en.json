@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "One",
+    "description": "A single entry for DSH: it takes what you say, picks the best-matching Session from a session knowledge graph, dispatches the work, and a supervisor watches it to completion. Creating a new Session needs your approval."
+  }
+}

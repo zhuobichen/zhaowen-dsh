@@ -1,0 +1,41 @@
+{
+  "name": "@zhuobichen/dsh-one",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "一号：DSH 的唯一入口——收下这件事、查会话知识图谱、派给最合适的会话，然后盯着它干完。",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "id": "dsh-one",
+    "name": "一号",
+    "version": "0.1.0",
+    "permissions": "读会话清单与事件、向会话投递消息、经审批新建会话、HTTP 路由(/dsh-one-*)、客户端标签页与侧栏可见性",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

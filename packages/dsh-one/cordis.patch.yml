@@ -1,0 +1,22 @@
+# Bundle patch layer：插进「一号」这一行。
+#
+# 主机半边注册 one_* 工具、/one 命令、/dsh-one/* 路由与监管循环；
+# `dsh.client` 声明让 web 端加载 ./client，在「对话 / 轨迹」那一行加「一号」标签，
+# 并在一号模式下把侧栏里除「一号」以外的会话行藏起来。
+#
+# 想改默认值（标题、卡住阈值、要不要把监管通知也推给一号）时，**在 profile 层的
+# cordis.patch.yml 里覆盖同一个 id 的 config**，别改这里——这里跟着包走。
+- insert:
+    - id: one
+      name: '@zhuobichen/dsh-one'
+      config:
+        # 「一号」会话的标题；白名单靠它认人，别和别的会话重名
+        oneTitle: 一号
+        # 新建会话落在哪个目录；空 = 跟随当前可用工作区
+        oneDir: ''
+        # 起始模式：one = 只留一号（侧栏隐藏派发会话）；normal = 普通 DSH
+        mode: one
+        # 派出去多久没动静算卡住（分钟）
+        stallMinutes: 15
+        # 监管通知要不要也推给「一号」会话（会消耗它一个回合）
+        notifyOne: true

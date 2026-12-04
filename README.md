@@ -42,6 +42,7 @@
 | [`packages/dsh-rea-video`](packages/dsh-rea-video) | `@zhuobichen/dsh-rea-video` | **DSH 插件**：接 rea-video CLI——逐镜头判断视频是实拍/AI/3D/代码做的，产出带证据的 report.html 与复刻方案 |
 | [`packages/dsh-design-workbench`](packages/dsh-design-workbench) | `@zhuobichen/dsh-design-workbench` | **DSH 插件**（宿主 + 客户端两半）：前端设计工作台——把本机已有的八种真实设计样式做成可横向对比的卡片（同一块迷你界面换皮），点一下复制「引用给 AI」的整段 token，或「选中它」落盘让 AI 用 `design_style` 直接读到 |
 | [`packages/dsh-mowan-console`](packages/dsh-mowan-console) | `@zhuobichen/dsh-mowan-console` | **DSH 插件**（宿主 + 客户端两半）：按**会话**软注入提示词 + 按**会话**切换模型，带「破甲工作台」Web 标签页实时显示哪个会话被改了什么；改动全部落 `changes.jsonl` 审计。不动宿主源码、不碰审批与沙箱 |
+| [`packages/dsh-one`](packages/dsh-one) | `@zhuobichen/dsh-one` | **DSH 插件**（宿主 + 客户端两半）：**一号**——DSH 的唯一入口。收下你说的事，先查会话知识图谱（标题 / 关键词 / 目录 / 摘要）挑最合适的会话派出去，再由后台监管盯着干完；新开会话必须经审批（面板按钮或 `/one allow`，命令走宿主、不经模型）。一号模式下左侧栏整条收起，已有会话退化成面板里的一份列表 |
 
 带界面的插件是**一个包两半**：宿主半身（`main` / `exports["."]`）算数，客户端半身（`exports["./client"]` +
 `dsh.client.platform=web`）画界面。两半在同一个包里，**装一次就够**——DSH 会从同一个 manifest 里
