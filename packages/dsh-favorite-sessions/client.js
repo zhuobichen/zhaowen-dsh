@@ -110,6 +110,8 @@ window.__ModuleLoader__.load({
       'html[data-fav-hide-infrequent="1"] [data-row-key^="session:"][data-fav-infrequent]:not([data-fav-session]){display:none!important}',
       '[data-fav-star]{font-size:12px;line-height:1;margin-right:3px;user-select:none;color:var(--dsw-alias-accent,#e5a100)}',
       '[data-fav-infrequent-mark]{font-size:11px;line-height:1;margin-right:3px;user-select:none;opacity:.6}',
+      /* 菜单图标统一尺寸，避免 emoji 大小不一致 */
+      '.dsh-fav-menu-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;font-size:14px;line-height:1}',
     ].join('\n')
     const cssId = '@zhuobichen/dsh-favorite-sessions/style'
     if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(cssId) + ']') === null) {
@@ -130,7 +132,7 @@ window.__ModuleLoader__.load({
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', { 'aria-hidden': 'true', children: fav ? '⭐' : '☆' }),
+        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: fav ? '⭐' : '☆' }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
           toggleFav(sessionId)
@@ -173,7 +175,7 @@ window.__ModuleLoader__.load({
       const snap = usePrefs()
       const on = !!snap.only
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', { 'aria-hidden': 'true', children: on ? '✅' : '⭐' }),
+        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: on ? '✅' : '⭐' }),
         onSelect: toggleOnly,
         children: tr(t, on ? 'menu.onlyOn' : 'menu.only', on ? '只显示常用会话（已开启）' : '只显示常用会话'),
       })
@@ -186,7 +188,7 @@ window.__ModuleLoader__.load({
       const pair = useMenuOpenState ? useMenuOpenState() : null
       const setMenuOpen = pair && pair[1]
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', { 'aria-hidden': 'true', children: marked ? '💤' : '🌙' }),
+        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: marked ? '💤' : '🌙' }),
         onSelect: () => {
           if (setMenuOpen) setMenuOpen(false)
           toggleInfrequent(sessionId)
@@ -200,7 +202,7 @@ window.__ModuleLoader__.load({
       const snap = usePrefs()
       const on = !!snap.hideInfrequent
       return jsx.jsx(primitives.MenuItemButton, {
-        icon: jsx.jsx('span', { 'aria-hidden': 'true', children: on ? '✅' : '💤' }),
+        icon: jsx.jsx('span', { className: 'dsh-fav-menu-icon', 'aria-hidden': 'true', children: on ? '✅' : '💤' }),
         onSelect: toggleHideInfrequent,
         children: tr(t, on ? 'menu.hideInfrequentOn' : 'menu.hideInfrequent', on ? '隐藏不常用会话（已开启）' : '隐藏不常用会话'),
       })
