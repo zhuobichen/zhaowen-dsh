@@ -270,18 +270,18 @@ export function apply(ctx) {
     defineTool({
       name: 'design_style',
       description:
-        '设计工作台的数据通道：**用户本机的设计资料库，分七层（App 设计 / 前端设计 / 视频风格 / 代码生视频 / **代码生动画** / 漫画 / 动效设计）**。\n' +
+        '设计工作台的数据通道：**用户本机的设计资料库，分八层（App 设计 / 前端设计 / 视频风格 / 代码生视频 / **代码生动画** / **代码生动漫** / 漫画 / 动效设计）**。\n' +
         '工作台面板是给人看的；这是给 AI 读同一份数据的入口。\n' +
-        'op=list 七层全列（id / 名称 / 一句话 / 出处）；op=layer {id} 只看一层（app | frontend | video | codevideo | codeanim | comic | motion）；' +
+        'op=list 八层全列（id / 名称 / 一句话 / 出处）；op=layer {id} 只看一层（app | frontend | video | codevideo | codeanim | codeanime | comic | motion）；' +
         'op=get {id} 取完整规格（颜色/圆角/投影/CSS/要点/怎么用，几百字）；op=search {id: 关键词} 按名称/标签/出处搜。\n' +
         '用户说「用工作台里那个水墨的」「按那个紧凑仪表盘做」时，先用 op=search 或 op=list 找到 id，再 op=get 拿规格。',
       parameters: {
         op: { type: 'string', required: true, description: '读：list | layer | get | search；写：add | update | remove | pin | unpin | hide | unhide；运维：stats | export | import | reorder' },
-        id: { type: 'string', description: '条目 id（get）、层 id（layer：app|frontend|video|codevideo|codeanim|comic|motion）、或关键词（search）' },
+        id: { type: 'string', description: '条目 id（get）、层 id（layer：app|frontend|video|codevideo|codeanim|codeanime|comic|motion）、或关键词（search）' },
         nature: { type: 'string', description: '只要哪一类：style（风格，默认）/ all（含方法与素材）/ method / reference' },
         member: { type: 'number', description: 'op=get 时取内页第几种（1 起）；不给就是整个库' },
         // 写操作（add / update）
-        layer: { type: 'string', description: 'op=add 时必填：app | frontend | video | codevideo | codeanim | comic | motion' },
+        layer: { type: 'string', description: 'op=add 时必填：app | frontend | video | codevideo | codeanim | codeanime | comic | motion' },
         name: { type: 'string', description: 'op=add 时必填：名称' },
         oneLine: { type: 'string', description: 'op=add 时必填：一句话它替你做什么' },
         source: { type: 'string', description: '出处：谁做的、什么形态' },
