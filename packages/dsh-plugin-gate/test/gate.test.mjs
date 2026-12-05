@@ -49,7 +49,9 @@ function tool(name) {
 
 const ctx = new Context()
 await ctx.plugin(SystemPrompt, {})
-await ctx.plugin(ToolRuntime, { mode: 'native' })
+// dsh-tools 新版本已把 `mode` 移进独立的 executor 插件（`mode` 字段现在只接受 null），
+// 这里只验证工具注册与裁剪，不需要 executor。
+await ctx.plugin(ToolRuntime, {})
 
 // 闸门必须在其他插件注册工具之前就位。能力集里写的是插件的运行时名（fiber 名或包名）。
 await ctx.plugin(gate, { profiles: { 'only-a': ['pluginA'] } })
@@ -62,8 +64,10 @@ await ctx.plugin(plug(['tools'], function pluginB(inner) {
   inner.tools.register(tool('b_tool'))
 }))
 
+// 闸门自己注册的三个按需 MCP 元工具永远在（它们不属于任何能力集）
+const META = ['mcp_disable', 'mcp_enable', 'mcp_list']
 const globals = ctx.tools.schemas().map(s => s.name).sort()
-assert.deepEqual(globals, ['a_helper', 'a_tool', 'b_tool'], `全局层应有三件工具，实际：${globals}`)
+assert.deepEqual(globals, [...['a_helper', 'a_tool', 'b_tool'], ...META].sort(), `全局层应有三件工具 + 元工具，实际：${globals}`)
 
 // 铸一个 agent scope，替身 Agent 只提供 gate 真正用到的两个字段
 let scope
@@ -75,7 +79,7 @@ const agent = { id: 'S1', session: { id: 'S1' }, ctx: scope.ctx }
 ctx.emit(scopeTarget(ctx, scopeOf(scope.ctx)), 'agent/created', { agent })
 
 const scoped = ctx.tools.schemas(scopeOf(scope.ctx)).map(s => s.name).sort()
-assert.deepEqual(scoped, ['a_helper', 'a_tool'], `受限会话只剩 plugin-a 的工具，实际：${scoped}`)
+assert.deepEqual(scoped, [...['a_helper', 'a_tool'], ...META].sort(), `受限会话只剩 plugin-a 的工具 + 元工具，实际：${scoped}`)
 
 // 全局层没有被污染
 assert.deepEqual(ctx.tools.schemas().map(s => s.name).sort(), globals)
@@ -97,7 +101,7 @@ const other = { id: 'S2', session: { id: 'S2' }, ctx: otherScope.ctx }
 ctx.emit(scopeTarget(ctx, scopeOf(otherScope.ctx)), 'agent/created', { agent: other })
 assert.deepEqual(
   ctx.tools.schemas(scopeOf(otherScope.ctx)).map(s => s.name).sort(),
-  ['a_helper', 'a_tool', 'b_late', 'b_tool'],
+  [...['a_helper', 'a_tool', 'b_late', 'b_tool'], ...META].sort(),
   '没开闸的会话应当看见全部工具',
 )
 
@@ -105,7 +109,7 @@ assert.deepEqual(
 ctx.emit(scopeTarget(ctx, scopeOf(scope.ctx)), 'agent/disposed', { agent })
 assert.deepEqual(
   ctx.tools.schemas(scopeOf(scope.ctx)).map(s => s.name).sort(),
-  ['a_helper', 'a_tool', 'b_late', 'b_tool'],
+  [...['a_helper', 'a_tool', 'b_late', 'b_tool'], ...META].sort(),
   'agent 销毁后限制应当撤销',
 )
 

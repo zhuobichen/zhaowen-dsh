@@ -98,3 +98,36 @@ node test/gate.test.mjs
 `test/` 下需要能解析 `@deepseek-ai/*`（本仓库里是把它 link 到 `dsh/toolchain/node_modules` 的 `node_modules` 软链）。
 
 诊断：`GATE_DEBUG=1` 时把 `sync` / `plan` 的过程打到 stderr。
+
+## 按需 MCP（`special` / `rules` / `mcp_*`）
+
+有些 MCP server 一个就挂几十个工具，但只在很少的会话里用得上（实测：354 个会话 / 60 天，
+pinky 只被 3 个会话用过、aram-mayhem 2 个、mathmodeling 1 个，而它们的 84 个工具
+≈21,333 token 每轮都在每个会话的目录里）。这一层把它们**默认从目录里裁掉**，按需放行。
+
+```yaml
+- id: plugin-gate
+  config:
+    special: [pinky, aram-mayhem, mathmodeling]   # 默认不进上下文的 server
+    rules:
+      - { title: [手机管理, 设备管理], enable: [pinky] }
+      - { title: [数学建模, 数模], enable: [mathmodeling] }
+    approval: false       # 默认：模型自助注入不审批（人工审核在规则表与台账）
+    maxEnabled: 2         # 单会话最多同时放行几个
+```
+
+三种放行方式：
+
+| 谁 | 怎么放 | 要不要审批 |
+|---|---|---|
+| 规则 | 会话标题命中 `rules` | 不要（人写的配置） |
+| 人 | `/gate mcp on <server>` | 不要（人就是审批者） |
+| 模型 | `mcp_enable({server})` | 默认**不要**（模型自己找需要的 MCP 直接放行）；`approval: true` 时才走 `ctx.approval.request` |
+
+`mcp_list` 列出可放行的 server（工具数 / 估算 token / 是否已放行）；`mcp_disable` 收回。
+人工审核发生在两处：**规则表**（`config.rules` 是人写的，等于人预先审过"哪类会话能用什么"）与**事后台账**
+（`$DSH_HOME/plugins/dsh-plugin-gate/mcp-state.json` 记着每个会话放行了哪些 server）。
+只有显式 `approval: true` 的部署才逐次审批；那时没有审批服务、或结果不是 `allowed-once`，一律不注入（fail-closed）。
+
+注意：这层和 profile 白名单共用**同一次** `tools.restrict`（先算白名单再扣特殊 server），
+不会出现两个 `restrict` 取交集把工具裁光的问题。冒烟测试：`node test/mcp-gate.test.mjs`。

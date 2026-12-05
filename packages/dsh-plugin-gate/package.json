@@ -19,7 +19,8 @@
     }
   },
   "scripts": {
-    "test": "node test/gate.test.mjs"
+    "test": "node test/gate.test.mjs && node test/mcp-gate.test.mjs",
+    "test:mcp": "node test/mcp-gate.test.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.0.5",

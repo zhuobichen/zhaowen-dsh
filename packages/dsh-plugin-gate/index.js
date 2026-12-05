@@ -22,6 +22,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 
 export const name = 'plugin-gate'
 
@@ -42,7 +43,18 @@ const DEFAULTS = {
   keepTools: [],
   unattributed: 'hide',
   notice: true,
+  // ── MCP 按需层（见文件头「MCP 按需注入」一节）──
+  special: [],
+  rules: [],
+  alwaysInject: [],
+  maxEnabled: 2,
+  // 默认不审批：模型自己找需要的 MCP 直接放行（用户 2026-12-05 明确）。
+  // 人工审核发生在两处：规则表（人写的 config.rules）与事后台账（mcp-state.json）。
+  approval: false,
 }
+
+/** 三个元工具：永远放行（否则开闸的会话没法把自己需要的 server 拉回来）。 */
+const META_TOOLS = ['mcp_list', 'mcp_enable', 'mcp_disable']
 
 //#region 配置
 
@@ -61,6 +73,22 @@ function normalizeConfig(raw) {
   if (typeof raw.notice === 'boolean') config.notice = raw.notice
   if (Array.isArray(raw.alwaysOn)) config.alwaysOn = raw.alwaysOn.filter(isNonEmptyString)
   if (Array.isArray(raw.keepTools)) config.keepTools = raw.keepTools.filter(isNonEmptyString)
+
+  // MCP 按需层
+  if (Array.isArray(raw.special)) config.special = raw.special.filter(isNonEmptyString)
+  if (Array.isArray(raw.alwaysInject)) config.alwaysInject = raw.alwaysInject.filter(isNonEmptyString)
+  if (typeof raw.approval === 'boolean') config.approval = raw.approval
+  if (Number.isInteger(raw.maxEnabled) && raw.maxEnabled >= 0) config.maxEnabled = raw.maxEnabled
+  if (Array.isArray(raw.rules)) {
+    const rules = []
+    for (const row of raw.rules) {
+      if (row === null || typeof row !== 'object') continue
+      const title = Array.isArray(row.title) ? row.title.filter(isNonEmptyString) : []
+      const enable = Array.isArray(row.enable) ? row.enable.filter(isNonEmptyString) : []
+      if (title.length > 0 && enable.length > 0) rules.push({ title, enable })
+    }
+    config.rules = rules
+  }
 
   if (raw.profiles && typeof raw.profiles === 'object' && !Array.isArray(raw.profiles)) {
     const profiles = {}
@@ -172,6 +200,91 @@ function matches(spec, value) {
 
 //#endregion
 
+//#region MCP 按需层：默认不进目录，规则命中或人工放行才注入
+
+/** `mcp__pinky__phone_tap` → `pinky`；非 MCP 工具返回 undefined。 */
+function serverOf(toolName) {
+  if (typeof toolName !== 'string' || !toolName.startsWith('mcp__')) return undefined
+  const rest = toolName.slice(5)
+  const cut = rest.indexOf('__')
+  return cut <= 0 ? undefined : rest.slice(0, cut)
+}
+
+/** 会话标题：先问 sessionTitle 服务，再折日志里的 session/title。 */
+function titleOf(ctx, session) {
+  const titles = ctx.get?.('sessionTitle')
+  if (titles && typeof titles.get === 'function') {
+    try {
+      const snap = titles.get(session)
+      if (snap && typeof snap === 'object' && typeof snap.title === 'string') return snap.title
+    } catch {
+      // 退到折日志
+    }
+  }
+  try {
+    const events = typeof session?.snapshotEvents === 'function' ? session.snapshotEvents() : undefined
+    if (Array.isArray(events)) {
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        const e = events[i]
+        if (e?.type === 'session/title' && typeof e.data?.title === 'string') return e.data.title
+      }
+    }
+  } catch {
+    // 读不到就返回 undefined
+  }
+  return undefined
+}
+
+function mcpStatePath() {
+  return join(dshHome(), 'plugins', PLUGIN_DIRNAME, 'mcp-state.json')
+}
+
+function loadMcpState() {
+  try {
+    const parsed = JSON.parse(readFileSync(mcpStatePath(), 'utf8'))
+    const sessions = parsed?.sessions
+    if (sessions && typeof sessions === 'object' && !Array.isArray(sessions)) {
+      const out = {}
+      for (const [key, value] of Object.entries(sessions)) {
+        const list = Array.isArray(value) ? value.filter(isNonEmptyString) : []
+        if (list.length > 0) out[key] = list
+      }
+      return { sessions: out }
+    }
+  } catch {
+    // 没有 / 坏了：从空开始
+  }
+  return { sessions: {} }
+}
+
+function saveMcpState(state) {
+  const file = mcpStatePath()
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    const tmp = `${file}.tmp`
+    writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
+    renameSync(tmp, file)
+  } catch (error) {
+    process.stderr.write(`[plugin-gate] mcp 状态写盘失败：${String(error)}\n`)
+  }
+}
+
+/** 粗估一批工具定义的 token（字符数 / 3.3），只用来比较大小。 */
+function estimateTokens(list) {
+  let chars = 0
+  for (const t of list) chars += JSON.stringify(t).length
+  return Math.round(chars / 3.3)
+}
+
+/** 三个元工具共用：返回对象，渲染成 JSON 文本。 */
+const JSON_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) =>
+    [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+}
+
+//#endregion
+
 //#region 状态：每个会话开了没开、开的是哪套
 
 function dshHome() {
@@ -231,6 +344,7 @@ export function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
   const owners = new Map()
   const state = loadState()
+  const mcpState = loadMcpState()
   /** agent → { disposeRestrict, disposeNotice, allow, unattributed } */
   const applied = new Map()
 
@@ -268,6 +382,11 @@ export function apply(ctx, rawConfig) {
     for (const tool of known) {
       // run_code 是保留传输，注册表禁止遮罩它；把它写进 allow 会直接抛错。
       if (tool === 'run_code') continue
+      // 三个元工具永远放行：否则开了闸的会话没法把自己需要的 server 拉回来。
+      if (META_TOOLS.includes(tool)) {
+        allow.add(tool)
+        continue
+      }
       if (config.keepTools.some(spec => matches(spec, tool))) {
         allow.add(tool)
         continue
@@ -293,7 +412,24 @@ export function apply(ctx, rawConfig) {
     try { record.disposeRestrict?.() } catch { /* 同上 */ }
   }
 
-  /** 对某个 agent 落一次限制。没有开关、或不是 allow 模式，就是 no-op。 */
+  /** 这个会话放行了哪些特殊 server：alwaysInject + 标题规则 + 人工放行。 */
+  function enabledServersFor(agent) {
+    const id = sessionIdOf(agent)
+    const set = new Set(config.alwaysInject)
+    if (config.rules.length > 0) {
+      const title = titleOf(ctx, agent?.session)
+      const text = typeof title === 'string' ? title : ''
+      if (text !== '') {
+        for (const rule of config.rules) {
+          if (rule.title.some((key) => text.includes(key))) for (const s of rule.enable) set.add(s)
+        }
+      }
+    }
+    if (id !== undefined) for (const s of mcpState.sessions[id] ?? []) set.add(s)
+    return set
+  }
+
+  /** 对某个 agent 落一次限制：profile 白名单（可选）先算，再扣掉没放行的特殊 server。 */
   function sync(agent) {
     const id = sessionIdOf(agent)
     if (id === undefined) return
@@ -304,40 +440,63 @@ export function apply(ctx, rawConfig) {
       ? { ...entry, profile: config.defaultProfile }
       : entry
     debug(`sync session=${id} entry=${JSON.stringify(entry)} mode=${mode}`)
-    if (mode !== 'allow') {
+
+    let known = []
+    try { known = ctx.tools.schemas().map(schema => schema.name) } catch (error) { debug('schemas() 读取失败：', String(error)) }
+
+    // 没被放行的特殊 server：整批从目录里扣掉
+    const enabled = enabledServersFor(agent)
+    const blocked = new Set()
+    for (const name of known) {
+      const srv = serverOf(name)
+      if (srv !== undefined && config.special.includes(srv) && !enabled.has(srv)) blocked.add(name)
+    }
+
+    if (mode !== 'allow' && blocked.size === 0) {
       release(agent)
       return
     }
 
-    const { allow, unattributed } = planFor(effective)
-    debug(`plan allow=${[...allow].join(',') || '(空)'} unattributed=${unattributed.length}`)
-    if (allow.size === 0) {
-      release(agent)
-      ctx.logger?.warn?.(`[plugin-gate] 会话 ${id} 的允许集合为空，本次不施加限制（检查 profile 名与归属）`)
-      return
+    // allow 模式：白名单（现有行为）；off 模式：只 deny 掉特殊 server。
+    // 注意 off 模式**不能**用 allow 全量枚举——preset 自己挂的 pwsh/fs/skill 不在
+    // host 的 schemas() 里，枚举会把它们一起裁掉（实测少了 35 个工具）。
+    let allowSet = null
+    let unattributed = []
+    if (mode === 'allow') {
+      const plan = planFor(effective)
+      allowSet = plan.allow
+      unattributed = plan.unattributed
+      if (allowSet.size === 0) {
+        release(agent)
+        ctx.logger?.warn?.(`[plugin-gate] 会话 ${id} 的允许集合为空，本次不施加限制（检查 profile 名与归属）`)
+        return
+      }
     }
+    debug(`plan allow=${allowSet === null ? '(off)' : allowSet.size} deny=${blocked.size} mode=${mode}`)
 
-    // 先撤旧的再上新：两个 allow 过滤器会取交集，多活一个 tick 就可能把工具全挡掉。
+    // 先撤旧的再上新。
     release(agent)
 
+    const filter = allowSet === null ? { deny: [...blocked] } : { allow: [...allowSet], deny: [...blocked] }
     let disposeRestrict
     try {
-      disposeRestrict = agent.ctx.tools.restrict({ allow: [...allow] })
+      disposeRestrict = agent.ctx.tools.restrict(filter)
     } catch (error) {
       ctx.logger?.warn?.(`[plugin-gate] 施加限制失败：${String(error)}`)
       return
     }
 
-    const record = { disposeRestrict, disposeNotice: undefined, allow: [...allow], unattributed }
+    const record = { disposeRestrict, disposeNotice: undefined, allow: allowSet === null ? [] : [...allowSet], unattributed }
     applied.set(agent, record)
 
+    // 只有 allow 模式才写「可用工具清单」提示：off 模式扣几个 server 不需要念全表。
     const prompt = systemPromptOf(agent)
-    if (config.notice && prompt !== undefined) {
+    if (config.notice && prompt !== undefined && mode === 'allow') {
       try {
         record.disposeNotice = prompt.context({
           name: 'plugin-gate',
           order: 3200,
-          text: () => (applied.get(agent) === record ? noticeText(effective, allow, unattributed) : ''),
+          text: () => (applied.get(agent) === record ? noticeText(effective, allowSet, unattributed) : ''),
         })
       } catch {
         // 提示是锦上添花：失败不影响限制本身。
@@ -356,6 +515,148 @@ export function apply(ctx, rawConfig) {
     }
     return lines.join('\n')
   }
+
+  //#region 元工具：mcp_list / mcp_enable / mcp_disable
+
+  /** 审批服务（缺了就降级成「必须由人用 /gate mcp on」）。 */
+  const approvalOf = () => {
+    try {
+      return ctx.get('approval')
+    } catch {
+      return undefined
+    }
+  }
+
+  const specialTools = (server) => {
+    let all = []
+    try {
+      all = ctx.tools.schemas()
+    } catch {
+      return []
+    }
+    return all.filter((t) => serverOf(t.name) === server)
+  }
+
+  // 整段兜底：这一层出错只该让「按需注入」不可用，不该让整个闸门（乃至宿主树）起不来。
+  try {
+  ctx.tools.register(defineTool({
+    name: 'mcp_list',
+    description:
+      '列出被按需注入的 MCP server（默认不进上下文的那几个）：工具数、估算 token、本会话是否已注入、'
+      + '哪些会话标题会自动注入。需要其中的能力时，先看这里，再 mcp_enable（会请用户审批）。',
+    parameters: {},
+    output: JSON_OUTPUT,
+    async execute(_args, exec) {
+      const agent = exec?.agent
+      const enabled = enabledServersFor(agent)
+      const title = titleOf(ctx, agent?.session)
+      const rows = []
+      for (const server of config.special) {
+        const tools = specialTools(server)
+        if (tools.length === 0) continue
+        rows.push({
+          server,
+          tools: tools.length,
+          est_tokens: estimateTokens(tools),
+          injected: enabled.has(server),
+          auto_by_title: config.rules.filter((r) => r.enable.includes(server)).flatMap((r) => r.title),
+        })
+      }
+      return {
+        ok: true,
+        session_title: title ?? '(未命名)',
+        note: '默认不注入；mcp_enable({server}) 直接注入本会话（默认不审批），下一轮生效。',
+        servers: rows,
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'mcp_enable',
+    description:
+      '把某个按需 MCP server 的工具注入**当前会话**（下一轮生效）。'
+      + '会先请用户审批：只有 allowed-once 才注入，拒绝/超时/没有审批服务一律不注入。',
+    parameters: {
+      server: { type: 'string', description: 'mcp_list 返回的 server 名字' },
+    },
+    output: JSON_OUTPUT,
+    async execute(args, exec) {
+      const server = typeof args?.server === 'string' ? args.server.trim() : ''
+      if (!config.special.includes(server)) {
+        return { ok: false, error: `「${server}」不是按需 server；可用：${config.special.join(', ') || '(未配置)'}` }
+      }
+      const agent = exec?.agent
+      const id = sessionIdOf(agent)
+      if (id === undefined) return { ok: false, error: '这次调用没有绑定会话' }
+
+      const current = new Set(mcpState.sessions[id] ?? [])
+      if (current.has(server) || config.alwaysInject.includes(server)) {
+        return { ok: true, server, already: true, note: '本会话已放行' }
+      }
+      if (current.size + 1 > config.maxEnabled) {
+        return { ok: false, error: `本会话已注入 ${current.size} 个，上限 ${config.maxEnabled}；先 mcp_disable 一个` }
+      }
+
+      // 只有显式要求审批的部署才走这条路（默认直接放行）。
+      if (config.approval) {
+        const approval = approvalOf()
+        if (approval === undefined || typeof approval.request !== 'function') {
+          return {
+            ok: false,
+            code: 'NEEDS_HUMAN',
+            error: '没有可用的审批服务，无法自动注入。请让用户执行 /gate mcp on ' + server + ' 亲自放行。',
+          }
+        }
+        let outcome = 'unavailable'
+        try {
+          const tools = specialTools(server)
+          outcome = await approval.request({
+            agent,
+            toolName: 'mcp_enable',
+            reason: `把 ${server} 的 ${tools.length} 个工具注入本会话（约 ${estimateTokens(tools)} token）`,
+            ...(exec?.signal !== undefined ? { signal: exec.signal } : {}),
+          })
+        } catch (error) {
+          return { ok: false, code: 'NEEDS_HUMAN', error: `审批通道出错，未注入：${String(error?.message ?? error)}` }
+        }
+        if (outcome !== 'allowed-once') {
+          return { ok: false, code: 'NOT_APPROVED', outcome, error: '用户没有放行，本次不注入' }
+        }
+      }
+
+      current.add(server)
+      mcpState.sessions[id] = [...current]
+      saveMcpState(mcpState)
+      sync(agent)
+      return { ok: true, server, injected_tools: specialTools(server).length, note: '下一轮请求生效' }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'mcp_disable',
+    description: '把之前注入的按需 MCP server 从当前会话移除（下一轮生效），用于腾出注入额度。',
+    parameters: {
+      server: { type: 'string', description: '要移除的 server 名字' },
+    },
+    output: JSON_OUTPUT,
+    async execute(args, exec) {
+      const server = typeof args?.server === 'string' ? args.server.trim() : ''
+      const agent = exec?.agent
+      const id = sessionIdOf(agent)
+      if (id === undefined) return { ok: false, error: '这次调用没有绑定会话' }
+      const current = new Set(mcpState.sessions[id] ?? [])
+      current.delete(server)
+      if (current.size === 0) delete mcpState.sessions[id]
+      else mcpState.sessions[id] = [...current]
+      saveMcpState(mcpState)
+      sync(agent)
+      return { ok: true, server, note: '下一轮生效' }
+    },
+  }))
+  } catch (error) {
+    ctx.logger?.warn?.(`[plugin-gate] 按需 MCP 元工具注册失败（其余功能不受影响）：${String(error)}`)
+  }
+  //#endregion
 
   // —— agent 生命周期 ——
   ctx.on('agent/created', (payload) => {
@@ -425,6 +726,42 @@ export function apply(ctx, rawConfig) {
           ? `已开闸到「${profile}」，但没有匹配到任何工具——检查 config.profiles 里的匹配串与插件归属。`
           : `本会话已开闸到「${profile}」：${allow.length} 个工具可用。\n${allow.sort().join(', ')}`,
       }
+    }
+
+    // —— 人工放行按需 MCP：/gate mcp [list|on <server>|off <server>] ——
+    if (verb === 'mcp') {
+      const sub = argv[1] ?? 'list'
+      const server = argv[2]
+      if (sub === 'list') {
+        if (config.special.length === 0) return { kind: 'success', text: '没有配置按需 server（config.special 为空）。' }
+        const enabled = enabledServersFor(agent)
+        const lines = config.special.map((name) => {
+          const tools = specialTools(name).length
+          return `- ${name}: ${tools} 个工具${enabled.has(name) ? '（已放行）' : ''}`
+        })
+        return { kind: 'success', text: ['按需 server：', ...lines].join('\n') }
+      }
+      if (server === undefined) return { kind: 'error', text: `用法：/gate mcp ${sub} <server>` }
+      if (!config.special.includes(server)) {
+        return { kind: 'error', text: `「${server}」不在 config.special 里；/gate mcp list 看有哪些。` }
+      }
+      const current = new Set(mcpState.sessions[id] ?? [])
+      if (sub === 'on') {
+        current.add(server)
+        mcpState.sessions[id] = [...current]
+        saveMcpState(mcpState)
+        sync(agent)
+        return { kind: 'success', text: `已放行「${server}」（${specialTools(server).length} 个工具），下一轮生效。` }
+      }
+      if (sub === 'off') {
+        current.delete(server)
+        if (current.size === 0) delete mcpState.sessions[id]
+        else mcpState.sessions[id] = [...current]
+        saveMcpState(mcpState)
+        sync(agent)
+        return { kind: 'success', text: `已收回「${server}」，下一轮生效。` }
+      }
+      return { kind: 'error', text: '用法：/gate mcp [list|on <server>|off <server>]' }
     }
 
     // status
