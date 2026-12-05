@@ -940,14 +940,16 @@ const readRequestBody = (req) =>
  *
  * @param ctx - 宿主 Cordis 上下文。
  * @param config - `{ onlySupervisor?: boolean, supervisorTitles?: string | string[], supervisorSuffixes?: string | string[], memoryDir?: string }`。
- *   `onlySupervisor` 默认 **true**：只有标题落在 `supervisorTitles` 白名单里、**或以 `supervisorSuffixes` 结尾**的会话能执行这些工具。
+ *   `onlySupervisor` 默认 **false（不限）**：任何会话都能执行这些工具；
+ *   显式设 `onlySupervisor: true` 才恢复白名单闸门——那时只有标题落在 `supervisorTitles`
+ *   白名单里、**或以 `supervisorSuffixes` 结尾**的会话能执行。
  *   `supervisorTitles` 默认 **['管理Bot']**；追加的标题只增不减，`管理Bot` 永远在且排第一。
  *   `supervisorSuffixes` 默认 **['_调度']**；例如「项目A_调度」无需另加白名单即可执行。
- *   把 `onlySupervisor` 设为 **false** 可整体放开（默认不这么做）。
  */
 export function apply(ctx, config = {}) {
 	const settings = config === null || typeof config !== 'object' ? {} : config
-	const onlySupervisor = settings.onlySupervisor !== false
+	// 默认放行；只有显式写 onlySupervisor: true 才启用白名单闸门（用户 2026-12-05 要求）
+	const onlySupervisor = settings.onlySupervisor === true
 	const supervisorTitles = supervisorTitlesOf(settings)
 	const supervisorTitleLabel = supervisorTitles.map((title) => '「' + title + '」').join('、')
 	const supervisorSuffixes = supervisorSuffixesOf(settings)

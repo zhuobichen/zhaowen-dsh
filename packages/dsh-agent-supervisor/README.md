@@ -53,10 +53,11 @@ dsh_memory           记/读/列长期记忆
 
 ```yaml
 config:
-  onlySupervisor: true   # 默认 true
+  onlySupervisor: false  # 默认 false（不限）；设 true 才启用白名单
 ```
 
-`onlySupervisor: true` 时，每个工具的执行都会先回答一个问题：**调用方会话的标题在不在白名单里**。
+默认**不限制**（`onlySupervisor: false`）：任何会话都能用 dsh_* 工具。
+显式设 `onlySupervisor: true` 后才启用闸门——那时每个工具的执行都会先回答一个问题：**调用方会话的标题在不在白名单里**。
 
 - 是 → 放行；
 - 不是 → 返回 `{ ok:false, code:'FORBIDDEN', error:'...' }`（不是抛异常，模型能读懂并停手）；
@@ -88,7 +89,7 @@ config:
 
 两条都不依赖外部包，所以「这个部署没装 session-title」不会让闸门变成「一律放行」。
 
-> 把 `onlySupervisor` 设为 `false` 就等于把「派活 / 改标题 / 写记忆」开放给所有会话。
+> 设 `onlySupervisor: true` 才限制；默认 `false` 等于把「派活 / 改标题 / 写记忆」开放给所有会话。
 > 你知道自己在做什么再关。
 
 ### 每条工具只做一件事
@@ -135,7 +136,7 @@ config:
 - id: agent-supervisor
   name: '@zhuobichen/dsh-agent-supervisor'
   config:
-    onlySupervisor: true      # 默认 true：只有标题在白名单里的会话能执行工具
+    onlySupervisor: false     # 默认 false：不限；设 true 才只有白名单会话能执行工具
     supervisorTitles:         # 默认 ['管理Bot']；只增不减，管理Bot 永远在且排第一
       - '管理Bot'
       - '豆包'
@@ -259,7 +260,7 @@ Node 24 直接跑（原生剥类型，不需要编译）。它加载的是**真�
 | 宿主 | `dsh_session_rename` 只改标题，返回旧标题 |
 | 宿主 | `dsh_memory` put → get 回同值；`facts.jsonl` / `notes.md` 真落盘在包内 `.tmp/` |
 | 宿主 | `dsh_memory` 写不进目录时**不抛**（只报 `MEMORY_WRITE_FAILED`） |
-| 宿主 | `onlySupervisor`：非白名单会话调用 6 个工具全部 `FORBIDDEN`，且没有任何副作用；关掉开关就通 |
+| 宿主 | `onlySupervisor: true` 时非白名单会话调用 6 个工具全部 `FORBIDDEN`（无副作用）；默认 `false` 时都通 |
 | 宿主 | `supervisorTitles`：白名单里的标题（含脏配置 `'  豆包  '` / `''` / `42`）能执行工具，名单外仍 `FORBIDDEN`；不写这项时只有「管理Bot」 |
 | 宿主 | 没有 `sessionTitle` 服务时，标题仍能从日志折出来 |
 | 路由 | `GET /chat` 回消息；`POST /chat` 的 body 里带 text；没有管理Bot / 读不到时如实报 |
