@@ -1,0 +1,7 @@
+# /clear 命令：只插一行命令插件，不碰任何宿主行。
+#
+# 它是「纯宿主半身」——没有客户端代码，命令由 DSH 的 commands 注册表统一暴露，
+# Web 输入框输入 /clear 即可触发。inject 写在 index.js 的 `export const inject`。
+- insert:
+    - id: command-clear
+      name: '@zhuobichen/dsh-command-clear'
