@@ -820,7 +820,11 @@ export function apply(ctx) {
               const entry = findEntry(id)
               if (entry === null) return json(404, { ok: false, code: 'NO_COVER', error: `这条没有封面：${id}` })
               // 本地副本优先；失效则用 coverUrlsOf 推导的云端 URL（含漫画层从 cloud 推出的 poster）的本地缓存，按需补拉。
-              let file = isFile(entry.cover) ? entry.cover : null
+              // cover 可能是相对路径（如 covers/codeanim/x.png）——按包目录解析，不能用进程 cwd
+              const rawCover = typeof entry.cover === 'string' ? entry.cover : ''
+              const coverAbs =
+                rawCover === '' ? '' : rawCover.startsWith('/') || /^[A-Za-z]:[\/]/.test(rawCover) ? rawCover : join(MODULE_DIR, rawCover)
+              let file = isFile(coverAbs) ? coverAbs : null
               if (file === null) {
                 for (const url of coverUrlsOf(entry)) {
                   file = cachedCover(url) ?? (await fetchCover(url, coversDir(NAME)))
