@@ -1,0 +1,193 @@
+[
+ {
+  "repo": "animate-css/animate.css",
+  "full_name": "animate-css/animate.css",
+  "stars": 83106,
+  "desc": "🍿 A cross-browser library of CSS animations. As easy to use as an easy thing.",
+  "license": "NOASSERTION",
+  "pushed": "2024-07-29",
+  "archived": false,
+  "homepage": "https://animate.style/",
+  "lang": "CSS"
+ },
+ {
+  "repo": "IanLunn/Hover",
+  "full_name": "IanLunn/Hover",
+  "stars": 29413,
+  "desc": "A collection of CSS3 powered hover effects to be applied to links, buttons, logos, SVG, featured images and so on. Easily apply to your own elements, modify or ",
+  "license": "NOASSERTION",
+  "pushed": "2023-10-28",
+  "archived": false,
+  "homepage": "http://ianlunn.github.io/Hover/",
+  "lang": "SCSS"
+ },
+ {
+  "repo": "miniMAC/magic",
+  "full_name": "miniMAC/magic",
+  "stars": 8594,
+  "desc": "CSS3 Animations with special effects",
+  "license": "MIT",
+  "pushed": "2022-08-23",
+  "archived": false,
+  "homepage": "https://www.minimamente.com/project/magic/",
+  "lang": "SCSS"
+ },
+ {
+  "repo": "ConnorAtherton/loaders.css",
+  "full_name": "ConnorAtherton/loaders.css",
+  "stars": 10213,
+  "desc": "Delightful, performance-focused pure css loading animations.",
+  "license": null,
+  "pushed": "2023-05-03",
+  "archived": false,
+  "homepage": "https://connoratherton.com/loaders",
+  "lang": "CSS"
+ },
+ {
+  "repo": "gudh/ihover",
+  "full_name": "gudh/ihover",
+  "stars": 3454,
+  "desc": "iHover is a collection of hover effects using pure CSS, inspired by codrops article, powered by Sass.",
+  "license": null,
+  "pushed": "2022-05-30",
+  "archived": false,
+  "homepage": "gudh.github.io/ihover/dist/index.html",
+  "lang": "Pug"
+ },
+ {
+  "repo": "elrumordelaluz/csshake",
+  "full_name": "elrumordelaluz/csshake",
+  "stars": 4854,
+  "desc": "CSS classes to move your DOM!",
+  "license": "MIT",
+  "pushed": "2024-06-19",
+  "archived": false,
+  "homepage": "https://elrumordelaluz.github.io/csshake/",
+  "lang": "SCSS"
+ },
+ {
+  "repo": "michalsnik/aos",
+  "full_name": "michalsnik/aos",
+  "stars": 28045,
+  "desc": "Animate on scroll library",
+  "license": "MIT",
+  "pushed": "2024-03-26",
+  "archived": false,
+  "homepage": "",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "greensock/GSAP",
+  "full_name": "greensock/GSAP",
+  "stars": 31906,
+  "desc": "GSAP (GreenSock Animation Platform): high-performance JavaScript animation for anything JavaScript can touch. 100% free, including every plugin.",
+  "license": null,
+  "pushed": "2026-11-04",
+  "archived": false,
+  "homepage": "https://gsap.com",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "eakbulut/dolly",
+  "full_name": "eakbulut/dolly",
+  "stars": 34,
+  "desc": "Scroll-driven motion, in CSS. 34 camera moves on one attribute, no JavaScript.",
+  "license": "MIT",
+  "pushed": "2026-10-31",
+  "archived": false,
+  "homepage": "http://usedolly.dev/",
+  "lang": "HTML"
+ },
+ {
+  "repo": "DhruvilChauahan0210/ink-scroll",
+  "full_name": "DhruvilChauahan0210/ink-scroll",
+  "stars": 14,
+  "desc": "Scroll-driven animation in ~10 KB: draw SVG paths, reveal, pin, parallax, scrub video. MIT, zero deps, native CSS fast path. React, Vue, Svelte, Solid, Angular,",
+  "license": "MIT",
+  "pushed": "2026-12-04",
+  "archived": false,
+  "homepage": "https://svg-scroll-draw.vercel.app/",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "shshaw/Splitting",
+  "full_name": "shshaw/Splitting",
+  "stars": 1759,
+  "desc": "JavaScript microlibrary to split an element by words, characters, children and more, populated with CSS variables!",
+  "license": "MIT",
+  "pushed": "2024-06-19",
+  "archived": false,
+  "homepage": "https://splitting.js.org",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "lukePeavey/SplitType",
+  "full_name": "lukePeavey/SplitType",
+  "stars": 739,
+  "desc": "Javascript utility that splits text into lines, words, characters for animation ",
+  "license": null,
+  "pushed": "2023-12-03",
+  "archived": false,
+  "homepage": "https://lukepeavey.github.io/SplitType/",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "alexmacarthur/typeit",
+  "full_name": "alexmacarthur/typeit",
+  "stars": 3176,
+  "desc": "The most versatile JavaScript typewriter effect library on the planet.",
+  "license": "GPL-3.0",
+  "pushed": "2025-04-04",
+  "archived": false,
+  "homepage": "https://typeitjs.com",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "tol-is/use-scramble",
+  "full_name": "tol-is/use-scramble",
+  "stars": 149,
+  "desc": "A react-hook to create randomized text animation",
+  "license": "MIT",
+  "pushed": "2026-03-23",
+  "archived": false,
+  "homepage": "http://use-scramble.dev/",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "pmndrs/react-spring",
+  "full_name": "pmndrs/react-spring",
+  "stars": 29371,
+  "desc": "✌️ A spring physics based React animation library",
+  "license": "MIT",
+  "pushed": "2026-12-06",
+  "archived": false,
+  "homepage": "http://www.react-spring.dev/",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "argyleink/open-props",
+  "full_name": "argyleink/open-props",
+  "stars": 5595,
+  "desc": "CSS custom properties to help accelerate adaptive and consistent design.",
+  "license": "MIT",
+  "pushed": "2026-10-11",
+  "archived": false,
+  "homepage": "https://open-props.style",
+  "lang": "HTML"
+ },
+ {
+  "repo": "formkit/auto-animate",
+  "full_name": "formkit/auto-animate",
+  "stars": 14002,
+  "desc": "A zero-config, drop-in animation utility that adds smooth transitions to your web app. You can use it with React, Vue, or any other JavaScript application.",
+  "license": "MIT",
+  "pushed": "2026-11-24",
+  "archived": false,
+  "homepage": "https://auto-animate.formkit.com",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "ingram-software/animxyz",
+  "error": "HTTP Error 404: Not Found"
+ }
+]

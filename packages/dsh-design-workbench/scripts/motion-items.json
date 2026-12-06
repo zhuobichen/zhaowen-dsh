@@ -1,0 +1,291 @@
+[
+ [
+  "animate-css/animate.css",
+  "Animate.css",
+  "80+ 预设类名动画：入场退场 + 注意力吸引，加两个 class 就动",
+  [
+   "入场",
+   "注意力",
+   "经典库"
+  ],
+  [
+   "用法：元素加 `animate__animated animate__bounce`，时长用 `--animate-duration` 覆盖",
+   "注意力类最常用 tada / jello / heartBeat / pulse——用在「提醒你看这里」",
+   "坑：v4.1.1 停在 2020，无新特性；许可证是 Hippocratic License（非 MIT），商用前过法务",
+   "坑：默认 fill-mode both，动画结束保持终态；循环动画别乱开"
+  ],
+  "快速给落地页/后台加基础动效；原型阶段最省事。"
+ ],
+ [
+  "IanLunn/Hover",
+  "Hover.css",
+  "100+ 种纯 CSS 悬停效果：描边、卷角、浮起、发光、阴影、对话气泡",
+  [
+   "悬停",
+   "按钮",
+   "纯 CSS"
+  ],
+  [
+   "用法：元素加 `hvr-*` 类（`hvr-grow`、`hvr-sweep-to-right`），不需要 JS",
+   "按分类引入：borders/curls/floats/glows/shadows/speech-bubbles，整库约 10KB gz",
+   "坑：它给元素加 transform + inline-block，和 flex/grid 偶有冲突",
+   "坑：2023 后基本停更（功能稳定，用的人很多）"
+  ],
+  "按钮/卡片/tab 的 hover 反馈；老项目加手感最快。"
+ ],
+ [
+  "miniMAC/magic",
+  "Magic.css",
+  "比 Animate.css 更夸张的戏剧性特效：魔法出现、爆炸、闪现",
+  [
+   "入场",
+   "夸张",
+   "特效"
+  ],
+  [
+   "用法：`magictime + 效果名` 两个类（如 `magictime puffIn`）",
+   "适合品牌感强、能容忍夸张的地方：活动页、游戏、儿童向产品",
+   "坑：效果偏重，正文/表格别用；一页最多一两处",
+   "坑：2019 年后没更新，CSS 变量支持缺"
+  ],
+  "活动页/游戏/发布会大屏的强调瞬间。"
+ ],
+ [
+  "ConnorAtherton/loaders.css",
+  "Loaders.css",
+  "几十种纯 CSS 加载动画：小球、线条、方块、立方体",
+  [
+   "加载",
+   "纯 CSS",
+   "骨架"
+  ],
+  [
+   "用法：容器 `.loader-inner` + 动画类（`ball-pulse`、`line-scale`、`cube-transition`）",
+   "颜色只由 background-color 决定，能直接吃品牌色",
+   "坑：纯 CSS 表达不了进度百分比；要进度换 SVG + stroke-dashoffset",
+   "坑：2023 后停更（够用，只是不加新 loader）"
+  ],
+  "接口等待/骨架屏/上传占位。"
+ ],
+ [
+  "gudh/ihover",
+  "iHover",
+  "方形/圆形图片的悬停效果集合：放大、翻转、滑出、标题从底部升起",
+  [
+   "悬停",
+   "图片",
+   "Sass"
+  ],
+  [
+   "用法：`class=\"ih-item square effect3\"`，内部按约定挂 img + info（标题/描述）",
+   "圆形变体把 square 换 circle；尺寸由外层控制",
+   "坑：Sass 源码 + 编译产物两套，改样式要动 src 再编译",
+   "坑：2022 后停更"
+  ],
+  "作品集/团队页/商品卡图的悬停展示。"
+ ],
+ [
+  "elrumordelaluz/csshake",
+  "CSShake",
+  "抖动：3KB 的 shake 家族，输入错误/危险操作的最佳反馈",
+  [
+   "反馈",
+   "错误",
+   "纯 CSS",
+   "轻量"
+  ],
+  [
+   "用法：`class=\"shake\"`，可选 shake-hard / shake-slow / shake-vertical",
+   "典型场景：表单校验失败给输入框抖一下（比红字提示更抓注意）",
+   "坑：只抖一次，连续报错要移除再加类重新触发",
+   "坑：没内置 prefers-reduced-motion 处理，自己包 media query"
+  ],
+  "表单报错/删除确认/危险按钮的即时反馈。"
+ ],
+ [
+  "michalsnik/aos",
+  "AOS（Animate On Scroll）",
+  "滚动到视口才出现：50+ 种 fade/slide/zoom/flip，一个 data 属性搞定",
+  [
+   "滚动",
+   "入场",
+   "经典库"
+  ],
+  [
+   "用法：`data-aos=\"fade-up\" data-aos-delay=\"200\"`，初始化 AOS.init()",
+   "once: true 只播一次（列表页推荐）；offset 控制提前多少像素触发",
+   "坑：动态内容/路由切换后必须 AOS.refresh()，否则新元素不动",
+   "坑：元素多时滚动掉帧——用 once + 减少同时动画数量"
+  ],
+  "营销页/落地页的分段揭示。"
+ ],
+ [
+  "greensock/GSAP",
+  "GSAP + ScrollTrigger",
+  "专业动画引擎：时间线编排 + 滚动驱动（scrub/pin），复杂动效天花板",
+  [
+   "滚动",
+   "时间线",
+   "专业"
+  ],
+  [
+   "用法：gsap.timeline().to(el,{y:0}).to(el2,{x:0},\"-=0.3\")；滚动用 scrollTrigger:{scrub:true}",
+   "只动 transform 和 opacity，别动 top/left/width（会重排）",
+   "坑：ScrollTrigger 的 pin 会改 DOM 和滚动高度，和 sticky 混用要小心",
+   "坑：体积大（~27KB gz + 插件），静态页别为一个小动效引它"
+  ],
+  "滚动叙事/产品演示/keynote 式长页。"
+ ],
+ [
+  "eakbulut/dolly",
+  "dolly",
+  "纯 CSS 滚动相机移动：34 种镜头运动，一个属性搞定，零 JS",
+  [
+   "滚动",
+   "相机",
+   "零 JS"
+  ],
+  [
+   "用法：元素加 `data-dolly=\"zoom-in\"` 之类，靠 animation-timeline: view() 驱动",
+   "本质是 CSS scroll-driven animations：滚动位置 = 时间轴，不走 JS 主线程",
+   "坑：要较新的 Chrome/Edge；Safari 仍落后",
+   "坑：2026-10 才更新过，star 少（34），生产用前先读源码"
+  ],
+  "纯 CSS 的滚动视差/缩放；不想引 JS 时。"
+ ],
+ [
+  "DhruvilChauahan0210/ink-scroll",
+  "ink-scroll",
+  "10KB 滚动驱动库：SVG 路径绘制、pin、视差、视频 scrub，多框架封装",
+  [
+   "滚动",
+   "SVG",
+   "轻量"
+  ],
+  [
+   "用法：React/Vue/Svelte/Solid/Angular 都有封装；核心是「滚动进度 → 属性」映射",
+   "SVG 描边用 stroke-dashoffset 跟滚动进度，天然 GPU 友好",
+   "坑：2026-12 才更新（很新），API 可能变；star 只有 14",
+   "坑：视频 scrub 需要关键帧对齐，不然会卡"
+  ],
+  "滚动讲故事的落地页；轻量替代 ScrollTrigger。"
+ ],
+ [
+  "shshaw/Splitting",
+  "Splitting.js",
+  "把文字拆成字符/词/行并写 CSS 变量——stagger 可以纯 CSS 写完",
+  [
+   "文字",
+   "拆分",
+   "stagger"
+  ],
+  [
+   "用法：Splitting() 后元素拿到 --char-index，CSS 用 calc(var(--char-index) * 30ms) 做延时",
+   "和任意引擎/纯 CSS keyframes 都能配合",
+   "坑：逐字动画会让屏幕阅读器读乱——保留 aria-label",
+   "坑：中文按词拆会退化成整段（没有空格）"
+  ],
+  "标题逐字入场/文字波浪/打字机的前置。"
+ ],
+ [
+  "lukePeavey/SplitType",
+  "SplitType",
+  "拆行/词/字成带 class 的包装元素，GSAP SplitText 的免费替代",
+  [
+   "文字",
+   "拆分",
+   "工具"
+  ],
+  [
+   "用法：new SplitType(el, {types:\"lines,words,chars\"})，之后 .char / .word 随便选",
+   "和 GSAP stagger 是绝配：gsap.from(split.chars, {y:20, stagger:0.02})",
+   "坑：拆分后节点暴增，长文本别在移动端拆 chars",
+   "坑：2023 后停更；响应式重排前先 split.revert()"
+  ],
+  "用 GSAP 做文字动画时的拆分前置。"
+ ],
+ [
+  "alexmacarthur/typeit",
+  "TypeIt",
+  "打字机引擎：队列、中途删除、多实例、光标控制，比手写 setInterval 稳",
+  [
+   "文字",
+   "打字机"
+  ],
+  [
+   "用法：new TypeIt(el, {strings:[\"第一句\",\"第二句\"], speed:60, loop:true})",
+   "支持「打完→删掉→换下一句」的对话式循环，适合 hero 副标题",
+   "坑：许可证是 GPL（商用注意）——这是它最大的限制",
+   "坑：内容逐字追加，长文本会累积节点（记得 reset()）"
+  ],
+  "Hero 副标题/终端演示/对话式文案。"
+ ],
+ [
+  "tol-is/use-scramble",
+  "use-scramble",
+  "React hook：随机字符解密动画（scramble），赛博/黑客感",
+  [
+   "文字",
+   "解密",
+   "React"
+  ],
+  [
+   "用法：const ref = useScramble({text:\"HELLO\"})，ref 挂到元素上",
+   "可调 tick rate / 速度 / 字符集；适合数字/代码/代号类文本",
+   "坑：只对 ASCII 友好，中文会变乱码字符",
+   "坑：只在 React 生态可用"
+  ],
+  "科技感标题/加载文案/暗号解码效果。"
+ ],
+ [
+  "pmndrs/react-spring",
+  "react-spring",
+  "弹簧物理动画：stiffness/damping 驱动，拖拽跟随和状态过渡最自然",
+  [
+   "弹簧",
+   "物理",
+   "React"
+  ],
+  [
+   "用法：useSpring({opacity: open ? 1 : 0, config:{tension:170, friction:26}})",
+   "弹簧的好处是「中断也自然」：中途改目标值不跳变",
+   "坑：参数调不好会弹过头；优先用 preset（default/wobbly/slow/molecule）",
+   "坑：只服务 React；纯 DOM 用 Motion One 或 Web Animations API"
+  ],
+  "拖拽/开关/列表重排/手势跟随。"
+ ],
+ [
+  "argyleink/open-props",
+  "Open Props（动效 token）",
+  "CSS 变量动效体系：--animation-fade-in、--ease-spring-1..5，写 var 就有",
+  [
+   "token",
+   "缓动",
+   "现代 CSS"
+  ],
+  [
+   "用法：animation: var(--animation-fade-in)；缓动用 --ease-spring-3 / --ease-bounce-2",
+   "可以只 import animations.css / easings.css，不背整包",
+   "坑：旧的 --ease-elastic / --ease-squish 已废弃，用编号家族",
+   "坑：它是设计 token 不是库，没有 stagger/时间线能力"
+  ],
+  "新项目建立动效规范；和任何 CSS 框架共存。"
+ ],
+ [
+  "formkit/auto-animate",
+  "AutoAnimate",
+  "一行代码给列表加「自动布局动画」：增删/移动自动平滑",
+  [
+   "列表",
+   "自动",
+   "布局"
+  ],
+  [
+   "用法：autoAnimate(parentEl)，之后 DOM 增删自动做 FLIP 过渡",
+   "底层是 FLIP，只动 transform，性能好",
+   "坑：管位置变化不管入场样式（淡入/缩放要自己加）",
+   "坑：对 table/绝对定位元素效果差；嵌套容器逐层调用"
+  ],
+  "待办列表/表格增删/卡片重排——不想手写 FLIP 时。"
+ ]
+]
