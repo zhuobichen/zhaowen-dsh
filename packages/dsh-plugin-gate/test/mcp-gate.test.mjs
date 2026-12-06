@@ -47,6 +47,7 @@ function makeEnv() {
   const restricts = []
   const handlers = new Map()
   const commands = []
+  const prompts = []
   const state = { approval: undefined, calls: 0 }
   const registry = {
     schemas: () => TOOLS.map((name) => ({ name, description: '', parameters: {} })),
@@ -59,14 +60,17 @@ function makeEnv() {
     get: (name) => (name === 'approval' ? state.approval : undefined),
     on: (event, fn) => { handlers.set(event, fn); return () => {} },
     effect: (fn) => { fn(); return () => {} },
-    inject: (_s, fn) => fn({ commands: { register: (def) => commands.push(def) } }),
+    inject: (_s, fn) => fn({
+      commands: { register: (def) => commands.push(def) },
+      systemPrompt: { context: (section) => { prompts.push(section); return () => {} } },
+    }),
   }
   const makeAgent = (id, title) => ({
     id,
     session: { id, events: [], snapshotEvents: () => [{ type: 'session/title', data: { title } }] },
     ctx: { tools: registry },
   })
-  return { ctx, registry, registered, restricts, handlers, commands, state, makeAgent }
+  return { ctx, registry, registered, restricts, handlers, commands, state, makeAgent, prompts }
 }
 
 // ── 场景 A：默认 approval:false ──
@@ -76,6 +80,13 @@ function makeEnv() {
 
   const names = env.registered.map((d) => d.name)
   check('注册三个元工具', ['mcp_list', 'mcp_enable', 'mcp_disable'].every((n) => names.includes(n)), names.join(','))
+
+  // 常驻提示：不在目录里 ≠ 不存在
+  const hint = env.prompts.find((p) => p.name === 'plugin-gate.mcp-hint')
+  const hintText = hint ? hint.text() : ''
+  check('注册了「按需能力」提示', Boolean(hint), JSON.stringify(env.prompts.map((p) => p.name)))
+  check('提示里点名 mcp_list / mcp_enable',
+    hintText.includes('mcp_list') && hintText.includes('mcp_enable'), hintText.slice(0, 80))
 
   // 规则命中
   const phone = env.makeAgent('a-phone', '手机管理')

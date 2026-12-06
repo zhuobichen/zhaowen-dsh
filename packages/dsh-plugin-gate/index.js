@@ -51,6 +51,8 @@ const DEFAULTS = {
   // 默认不审批：模型自己找需要的 MCP 直接放行（用户 2026-12-05 明确）。
   // 人工审核发生在两处：规则表（人写的 config.rules）与事后台账（mcp-state.json）。
   approval: false,
+  // 常驻一行提示：不在目录里 ≠ 不存在，先 mcp_list 再 mcp_enable。
+  hint: true,
 }
 
 /** 三个元工具：永远放行（否则开闸的会话没法把自己需要的 server 拉回来）。 */
@@ -76,6 +78,7 @@ function normalizeConfig(raw) {
 
   // MCP 按需层
   if (Array.isArray(raw.special)) config.special = raw.special.filter(isNonEmptyString)
+  if (typeof raw.hint === 'boolean') config.hint = raw.hint
   if (Array.isArray(raw.alwaysInject)) config.alwaysInject = raw.alwaysInject.filter(isNonEmptyString)
   if (typeof raw.approval === 'boolean') config.approval = raw.approval
   if (Number.isInteger(raw.maxEnabled) && raw.maxEnabled >= 0) config.maxEnabled = raw.maxEnabled
@@ -535,6 +538,33 @@ export function apply(ctx, rawConfig) {
   }
 
   //#region 元工具：mcp_list / mcp_enable / mcp_disable
+
+  /**
+   * 常驻提示：告诉模型「不在目录里 ≠ 不存在」以及怎么找回来。
+   *
+   * 之所以只能靠提示：调一个不存在的工具时，核心在 createExecution() 里就抛
+   * ToolNotFoundError，`tools/pre-execute` 在那之后才跑，插件拦不到那个点。
+   * 所以这里花 ~60 token，换「模型会先查目录」的概率。
+   */
+  if (config.hint && config.special.length > 0) {
+    ctx.inject(['systemPrompt'], (promptCtx) => {
+      try {
+        promptCtx.systemPrompt.context({
+          name: 'plugin-gate.mcp-hint',
+          order: 3210,
+          text: () => [
+            '有些能力是「按需注入」的：它们默认不在工具目录里，但**不代表不存在**。',
+            '需要时先调 `mcp_list`（列出每个能力的工具数、估算 token、本会话是否已注入），',
+            '再用 `mcp_enable({server})` 注入本会话（下一轮生效），用完 `mcp_disable` 收回。',
+            `当前按需能力：${config.special.join('、')}。`,
+            '看到 `unknown tool` 时，先 `mcp_list` 确认它是不是某个按需能力里的工具，而不是换一个近似的工具硬做。',
+          ].join(''),
+        })
+      } catch (error) {
+        ctx.logger?.warn?.(`[plugin-gate] 按需能力提示注册失败（不影响闸门）：${String(error)}`)
+      }
+    })
+  }
 
   /** 审批服务（缺了就降级成「必须由人用 /gate mcp on」）。 */
   const approvalOf = () => {
