@@ -544,7 +544,9 @@ export function apply(ctx, config = {}) {
   //#endregion
 
   //#region 检索
-  const search = async ({ query, limit = 12, intentOverride, source = 'ui', record = true } = {}) => {
+  // rerank 默认关：实测 JEV 的 noul 打分在候选间没有分辨力（0.51~0.56 全挤在一起），
+  // 按它重排会把原本正确的首位挤掉。留成 opt-in（?rerank=1）只用于对比实验。
+  const search = async ({ query, limit = 12, intentOverride, source = 'ui', record = true, rerank = false } = {}) => {
     if (db === undefined) return { ok: false, code: 'NO_INDEX', error: dbError || '索引库没打开' }
     const { tokens, literal } = queryTokens(query)
     if (tokens.length === 0) return { ok: false, code: 'EMPTY_QUERY', error: '查询没有可用关键词' }
@@ -585,25 +587,50 @@ export function apply(ctx, config = {}) {
     const orExpr = plan.tokens.map((token) => '"' + token.replace(/"/g, '') + '"').join(plan.matchAll ? ' AND ' : ' OR ')
     const matchExpr = must === '' ? orExpr : '"' + must.replace(/"/g, '') + '" AND (' + orExpr + ')'
 
-    let rows = []
-    try {
-      rows = db
-        .prepare(
-          'SELECT session_id, seq, role, time, text, bm25(docs) AS rank FROM docs WHERE docs MATCH ? ORDER BY rank LIMIT 400',
-        )
-        .all(matchExpr)
-    } catch (failure) {
-      return { ok: false, code: 'MATCH_FAILED', error: messageOf(failure) }
+    // 由严到松地试：must 短语 → 去掉 must → 去掉时间窗 → 纯 OR。
+    // 之前"检索历史功能"直接返回 0 条，就是因为 must 短语在索引里没有完整匹配，
+    // 而时间窗又叠了一层过滤，结果既没命中也不会退一步。
+    const tryMatch = (expr) => {
+      try {
+        return db
+          .prepare('SELECT session_id, seq, role, time, text, bm25(docs) AS rank FROM docs WHERE docs MATCH ? ORDER BY rank LIMIT 400')
+          .all(expr)
+      } catch (failure) {
+        lastMatchError = messageOf(failure)
+        return []
+      }
     }
+    let lastMatchError = ''
+    let relaxed = ''
+    let rows = tryMatch(matchExpr)
+    if (rows.length === 0 && must !== '') {
+      rows = tryMatch(orExpr)
+      relaxed = 'drop-must'
+    }
+    if (rows.length === 0 && plan.sinceMs > 0) {
+      plan.sinceMs = 0
+      rows = tryMatch(orExpr)
+      relaxed = relaxed === '' ? 'drop-window' : relaxed + '+drop-window'
+    }
+    if (rows.length === 0 && plan.matchAll) {
+      plan.matchAll = false
+      rows = tryMatch(orExpr)
+      relaxed = relaxed === '' ? 'drop-AND' : relaxed + '+drop-AND'
+    }
+    if (rows.length === 0 && lastMatchError !== '') {
+      return { ok: false, code: 'MATCH_FAILED', error: lastMatchError }
+    }
+    if (relaxed !== '') log('relaxed: ' + relaxed + ' for 「' + literal + '」')
 
     const halfLife = Number(settings.recencyHalfLifeDays) || 45
     const now = Date.now()
-    const grouped = new Map()
 
-    for (const row of rows) {
-      if (!plan.roles.includes(row.role)) continue
+    const groupRows = (inputRows, roles, sinceMs) => {
+      const grouped = new Map()
+      for (const row of inputRows) {
+      if (!roles.includes(row.role)) continue
       const time = Number(row.time) || 0
-      if (plan.sinceMs > 0 && time > 0 && time < plan.sinceMs) continue
+      if (sinceMs > 0 && time > 0 && time < sinceMs) continue
       const relevance = -Number(row.rank) || 0
       const ageDays = time > 0 ? Math.max(0, (now - time) / 86_400_000) : 0
       const recency = halfLife > 0 ? Math.exp(-ageDays / halfLife) : 1
@@ -634,11 +661,36 @@ export function apply(ctx, config = {}) {
       grouped.set(row.session_id, entry)
     }
 
+      return grouped
+    }
+
+    let grouped = groupRows(rows, plan.roles, plan.sinceMs)
+    // 最后一层放宽：命中的全是工具调用时，别把结果清空——
+    // 「检索历史功能」就踩过这个：唯一命中短语的是一条 bash 命令行。
+    if (grouped.size === 0 && !plan.roles.includes('tool')) {
+      grouped = groupRows(rows, ['user', 'assistant', 'tool'], plan.sinceMs)
+      if (grouped.size > 0) relaxed = relaxed === '' ? 'include-tools' : relaxed + '+include-tools'
+    }
+    // 时间窗也可能是唯一的拦路虎：仍为空就把窗口也去掉
+    if (grouped.size === 0 && plan.sinceMs > 0) {
+      plan.sinceMs = 0
+      grouped = groupRows(rows, plan.roles, 0)
+      if (grouped.size > 0) relaxed = relaxed === '' ? 'drop-window' : relaxed + '+drop-window'
+    }
+
     for (const entry of grouped.values()) {
       entry.score = entry.best * (1 + 0.12 * Math.log2(entry.count + 1))
     }
     const ranked = [...grouped.values()].sort((a, b) => b.score - a.score).slice(0, Math.max(1, Number(limit) || 12))
-    if (ranked.length === 0) return { ok: true, intent, plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs) }, sessions: [] }
+    if (ranked.length === 0) {
+      return {
+        ok: true,
+        intent,
+        plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs), tokens: plan.tokens, relaxed },
+        sessions: [],
+        totalHits: 0,
+      }
+    }
 
     const info = db.prepare('SELECT id, title, cwd FROM sessions WHERE id = ?')
     const sessions = ranked.map((entry) => {
@@ -652,12 +704,63 @@ export function apply(ctx, config = {}) {
       }
     })
 
+    // ── JEV 重排（可选）─────────────────────────────────────────────
+    // 召回仍由 FTS 给（JEV 无法从零召回）；这里让它看每条候选的**摘录**，
+    // 逐个判"是否真的回答了问题，仅话题相近不算"——weflow 实测这一步有效，
+    // 而只拿元数据排序无效，所以喂的必须是内容，不是标题。
+    let rerankInfo = null
+    if (rerank === true && sessions.length > 1 && jev !== false) {
+      try {
+        const top = sessions.slice(0, 8)
+        const questions = {}
+        const lines = top.map((session, index) => {
+          const name = 'c' + (index + 1)
+          const excerpt = String(session.hits[0]?.snippet ?? '').replace(/\s+/g, ' ').slice(0, 300)
+          questions[name] = {
+            type: 'noul',
+            instructions: '下面的候选片段是否直接回答了用户的问题、或含有回答它所需的关键信息？仅话题相近不算。',
+            criteria: { true: '直接回答或含有回答所需的关键信息', false: '只是话题相近/提到同一个词' },
+          }
+          return '【' + name + '】' + (session.title || '(未命名)') + String.fromCharCode(10) + excerpt
+        })
+        questions.best = {
+          type: 'choice',
+          instructions: '如果必须只留一条，哪条最直接地回答了问题？',
+          criteria: Object.fromEntries(top.map((session, index) => ['c' + (index + 1), session.title || '候选' + (index + 1)])),
+        }
+        const decided = await jev.decide({ now: new Date().toISOString(), user_query: literal, candidates: lines.join(String.fromCharCode(10)) }, questions)
+        const scored = top.map((session, index) => {
+          const answer = decided.answers['c' + (index + 1)]
+          const value = Number(typeof answer === 'number' ? answer : answer?.noul)
+          return { session, score: Number.isFinite(value) ? value : undefined }
+        })
+        // 没拿到分的按原序垫最后（不当 0 分）；fail-soft：一个分都没有就保持原序
+        const gotAny = scored.some((row) => row.score !== undefined)
+        if (gotAny) {
+          const reordered = [...scored]
+            .sort((a, b) => (a.score === undefined ? 1 : b.score === undefined ? -1 : b.score - a.score))
+            .map((row) => row.session)
+          const rest = sessions.slice(8)
+          sessions.length = 0
+          sessions.push(...reordered, ...rest)
+          rerankInfo = { applied: true, best: decided.answers.best?.choice ?? null, scores: scored.map((row) => row.score) }
+          log('jev rerank: ' + scored.map((row, i) => 'c' + (i + 1) + '=' + (row.score === undefined ? '-' : row.score.toFixed(2))).join(' '))
+        } else {
+          rerankInfo = { applied: false, reason: '未拿到任何 noul 分数' }
+        }
+      } catch (failure) {
+        rerankInfo = { applied: false, reason: messageOf(failure).slice(0, 120) }
+        log('jev rerank failed: ' + rerankInfo.reason)
+      }
+    }
+
     const payload = {
       ok: true,
       intent,
-      plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs), tokens: plan.tokens },
+      plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs), tokens: plan.tokens, relaxed },
       sessions,
       totalHits: rows.length,
+      ...(rerankInfo === null ? {} : { rerank: rerankInfo }),
     }
     if (record === true) {
       recordSearch({
@@ -884,7 +987,8 @@ export function apply(ctx, config = {}) {
                 const query = url.searchParams.get('q') ?? ''
                 const limit = Number(url.searchParams.get('limit') ?? '12')
                 const source = url.searchParams.get('source') === 'agent' ? 'agent' : 'ui'
-                const result = await search({ query, limit, source })
+                const rerank = url.searchParams.get('rerank') === '1'
+                const result = await search({ query, limit, source, rerank })
                 json(result.ok ? 200 : 400, result)
                 return
               }
