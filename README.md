@@ -44,6 +44,7 @@
 | [`packages/dsh-mowan-console`](packages/dsh-mowan-console) | `@zhuobichen/dsh-mowan-console` | **DSH 插件**（宿主 + 客户端两半）：按**会话**软注入提示词 + 按**会话**切换模型，带「破甲工作台」Web 标签页实时显示哪个会话被改了什么；改动全部落 `changes.jsonl` 审计。不动宿主源码、不碰审批与沙箱 |
 | [`packages/dsh-one`](packages/dsh-one) | `@zhuobichen/dsh-one` | **DSH 插件**（宿主 + 客户端两半）：**一号**——DSH 的唯一入口。收下你说的事，先查会话知识图谱（标题 / 关键词 / 目录 / 摘要）挑最合适的会话派出去，再由后台监管盯着干完；新开会话必须经审批（面板按钮或 `/one allow`，命令走宿主、不经模型）。一号模式下左侧栏整条收起，已有会话退化成面板里的一份列表 |
 | [`packages/dsh-schedule-badges`](packages/dsh-schedule-badges) | `@zhuobichen/dsh-schedule-badges` | **DSH 插件**（宿主 + 客户端两半）：给「自动化任务」列表每行补 `工作区 · 会话` 徽章——投递目标与会话关联分开画（后者对应会话旁的 ⏰ 标记），不用点进去才知道任务投给谁；附 `/retarget` 管理路由，可把任务改成投给任意已有会话 |
+| [`packages/dsh-session-finder`](packages/dsh-session-finder) | `@zhuobichen/dsh-session-finder` | **DSH 插件**（宿主 + 客户端两半）：会话检索器——自建 SQLite FTS5 索引（中文 **bigram + 首字** 分词，绕开 `unicode61` 把整串汉字当一个 token 的坑）+ **JEV 判意图**（话题/原句/工具/时间窗口）→ 查询计划；BM25 × 时间衰减 × 覆盖度，按会话分组给片段。AI 侧是两层渐进式披露：`session_find`（找）→ `session_read`（读上下文）；UI 有侧栏面板与对话标签 |
 
 带界面的插件是**一个包两半**：宿主半身（`main` / `exports["."]`）算数，客户端半身（`exports["./client"]` +
 `dsh.client.platform=web`）画界面。两半在同一个包里，**装一次就够**——DSH 会从同一个 manifest 里

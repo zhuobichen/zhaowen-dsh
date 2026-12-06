@@ -1,0 +1,41 @@
+{
+  "name": "@zhuobichen/dsh-session-finder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "会话检索器：中文可用的全文索引 + JEV 意图识别（话题/原句/工具/时间），一次检索直接定位到某条会话里的某一轮。",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "id": "dsh-session-finder",
+    "name": "会话检索器",
+    "version": "0.1.0",
+    "permissions": "读会话事件、写自己的 SQLite 索引、HTTP 路由(/dsh-session-finder-*)、客户端标签页",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

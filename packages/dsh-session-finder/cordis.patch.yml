@@ -1,0 +1,22 @@
+# Bundle patch layer：会话检索器。
+#
+# 主机半边：建/增量更新 SQLite FTS5 索引（中文 bigram + 首字），注册 session_find 工具、
+# /dsh-session-finder/* 路由、JEV 意图路由。
+# 客户端半边：在「对话 / 轨迹」那一行加「检索」标签（搜框 + 意图徽章 + 结果分组 + 打开会话）。
+- insert:
+    - id: session-finder
+      name: '@zhuobichen/dsh-session-finder'
+      config:
+        # 索引哪些内容：user / assistant 全文；tool 只存名字与参数前 400 字（工具结果太大，默认不进）
+        sources:
+          user: true
+          assistant: true
+          tool: true
+        # 后台建索引的节奏（每 tick 最多补几条会话、上限毫秒）
+        indexBatch: 2
+        indexBudgetMs: 2500
+        tickMs: 15000
+        # JEV 意图识别（关掉就只用启发式规则）
+        jev: true
+        # 时间衰减：分数 × exp(-天数 / 半衰期)，0 表示不衰减
+        recencyHalfLifeDays: 45

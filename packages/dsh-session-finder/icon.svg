@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Session finder">
+  <rect width="128" height="128" rx="28" fill="#1B1B2F"/>
+  <!-- 放大镜 -->
+  <g fill="none" stroke="#7C6CF5" stroke-width="6" stroke-linecap="round">
+    <circle cx="56" cy="56" r="24"/>
+    <path d="M74 74 L94 94"/>
+  </g>
+  <!-- 镜片里的三条"会话行" -->
+  <g fill="#F5D06F">
+    <rect x="42" y="46" width="28" height="4" rx="2"/>
+    <rect x="42" y="56" width="20" height="4" rx="2" opacity="0.75"/>
+    <rect x="42" y="66" width="24" height="4" rx="2" opacity="0.55"/>
+  </g>
+</svg>

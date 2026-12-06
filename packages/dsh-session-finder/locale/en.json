@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session finder",
+    "description": "Find sessions by meaning: a Chinese-friendly full-text index (bigram tokenizer) plus JEV intent routing (topic, exact phrase, tool, time window). Results show which session, which turn and a highlighted snippet, and open the session in one click."
+  }
+}
