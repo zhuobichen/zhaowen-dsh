@@ -484,6 +484,11 @@ export function apply(ctx, rawConfig) {
   let knownNamesCache = null
   /** tools/change 的同一 tick 去重标记：一次目录变更只重算一轮。 */
   let toolsChangeQueued = false
+  /** 自己施加/撤销限制时，restrict() 与它的 disposer 会同步 emit tools/change。
+   *  这期间不能把它当成「工具目录变了」再排一轮 sync，否则
+   *  sync → restrict → tools/change → sync 会形成永不停的微任务死循环，
+   *  把主线程吃满、HTTP 接口全部超时（2026-12-06 事故二）。 */
+  let applyingRestriction = false
 
   /** 取工具名集合（带缓存）。 */
   function knownToolNames() {
@@ -541,24 +546,45 @@ export function apply(ctx, rawConfig) {
     }
     debug(`plan allow=${allowSet === null ? '(off)' : allowSet.size} deny=${blocked.size} mode=${mode}`)
 
-    // 先撤旧的再上新。
-    release(agent)
-
-    const filter = allowSet === null ? { deny: [...blocked] } : { allow: [...allowSet], deny: [...blocked] }
-    let disposeRestrict
-    try {
-      disposeRestrict = agent.ctx.tools.restrict(filter)
-    } catch (error) {
-      ctx.logger?.warn?.(`[plugin-gate] 施加限制失败：${String(error)}`)
+    // 限制没变就别「先撤再上」：restrict() 与它的 disposer 都会同步 emit
+    // tools/change，而 tools/change 又会把所有 agent 重新 sync 一遍；每次都
+    // 重新施加就会变成永不停的微任务循环。按最终 allow/deny 集合判等。
+    const prompt = systemPromptOf(agent)
+    const noticeWanted = config.notice && prompt !== undefined && mode === 'allow'
+    const signature = JSON.stringify([
+      mode,
+      allowSet === null ? null : [...allowSet].sort(),
+      [...blocked].sort(),
+      noticeWanted ? (effective?.profile ?? '(自定义清单)') : null,
+      noticeWanted ? unattributed.length : 0,
+    ])
+    const previous = applied.get(agent)
+    if (previous !== undefined && previous.signature === signature) {
+      debug(`sync session=${id} 限制未变，跳过`)
       return
     }
 
-    const record = { disposeRestrict, disposeNotice: undefined, allow: allowSet === null ? [] : [...allowSet], unattributed }
+    // 先撤旧的再上新。这期间忽略自己同步打回来的 tools/change。
+    applyingRestriction = true
+    let disposeRestrict
+    try {
+      release(agent)
+      const filter = allowSet === null ? { deny: [...blocked] } : { allow: [...allowSet], deny: [...blocked] }
+      try {
+        disposeRestrict = agent.ctx.tools.restrict(filter)
+      } catch (error) {
+        ctx.logger?.warn?.(`[plugin-gate] 施加限制失败：${String(error)}`)
+        return
+      }
+    } finally {
+      applyingRestriction = false
+    }
+
+    const record = { disposeRestrict, disposeNotice: undefined, allow: allowSet === null ? [] : [...allowSet], unattributed, signature }
     applied.set(agent, record)
 
     // 只有 allow 模式才写「可用工具清单」提示：off 模式扣几个 server 不需要念全表。
-    const prompt = systemPromptOf(agent)
-    if (config.notice && prompt !== undefined && mode === 'allow') {
+    if (noticeWanted) {
       try {
         record.disposeNotice = prompt.context({
           name: 'plugin-gate',
@@ -765,6 +791,8 @@ export function apply(ctx, rawConfig) {
   // 会话中途才注册上来的工具：重算一次，否则它们会漏进受限会话。
   // 遍历快照，避免 sync 里先删后加把同一个 agent 又排到队尾导致死循环。
   ctx.on('tools/change', () => {
+    // 自己施加/撤销限制触发的 tools/change 不代表工具目录变化，直接忽略。
+    if (applyingRestriction) return
     // 目录变了，schema 名集合失效
     knownNamesCache = null
     // 同一次变更可能连发多次：合并成同一 tick 一轮，别为每个 agent 各付一次全量

@@ -18,7 +18,10 @@ mkdirSync(scratch, { recursive: true })
 const home = mkdtempSync(join(scratch, 'gate-home-'))
 mkdirSync(join(home, 'plugins', 'dsh-plugin-gate'), { recursive: true })
 writeFileSync(join(home, 'plugins', 'dsh-plugin-gate', 'state.json'), JSON.stringify({
-  sessions: { S1: { mode: 'allow', profile: 'only-a' } },
+  sessions: {
+    S1: { mode: 'allow', profile: 'only-a' },
+    S3: { mode: 'allow', profile: 'only-a' },
+  },
 }), 'utf8')
 process.env.DSH_HOME = home
 
@@ -91,6 +94,33 @@ await ctx.plugin(plug(['tools'], function pluginBLate(inner) {
 assert.equal(ctx.tools.schemas().map(s => s.name).includes('b_late'), true)
 assert.equal(ctx.tools.schemas(scopeOf(scope.ctx)).map(s => s.name).includes('b_late'), false,
   '后注册的工具也必须被挡住')
+
+// 回归（2026-12-06 事故二）：restrict() 与它的 disposer 会同步 emit tools/change，
+// 而 tools/change 又会 sync 全部 agent。若每次 sync 都「先撤再上」，就会形成
+// sync → restrict → tools/change → sync 的微任务死循环（主线程 100%、接口超时）。
+// S3 开一个受限会话：限制应当只施加一次，之后同签名的 tools/change 直接跳过。
+let loopScope
+await ctx.plugin(plug(['tools'], function loopScopeHolder(inner) {
+  loopScope = createScope(inner, { name: 'agent-S3' })
+}))
+const loopAgent = { id: 'S3', session: { id: 'S3' }, ctx: loopScope.ctx }
+const proto = Object.getPrototypeOf(ctx.tools)
+const originalRestrict = proto.restrict
+let restrictCalls = 0
+proto.restrict = function patchedRestrict(...args) {
+  restrictCalls += 1
+  if (restrictCalls > 20) throw new Error('tools/change self-trigger loop')
+  return originalRestrict.apply(this, args)
+}
+try {
+  ctx.emit(scopeTarget(ctx, scopeOf(loopScope.ctx)), 'agent/created', { agent: loopAgent })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  assert.ok(restrictCalls >= 1, `应当施加一次限制，实际 ${restrictCalls} 次`)
+  assert.ok(restrictCalls <= 2, `一次 agent/created 只该施加一次限制，实际 ${restrictCalls} 次`)
+} finally {
+  proto.restrict = originalRestrict
+  ctx.emit(scopeTarget(ctx, scopeOf(loopScope.ctx)), 'agent/disposed', { agent: loopAgent })
+}
 
 // 一个没开闸的会话：什么都不该被限制（默认 off 的语义）
 let otherScope
