@@ -1,19 +1,20 @@
 /**
- * dsh-session-finder · 浏览器半边（终端风）
+ * dsh-session-finder · 浏览器半边（新拟态 / Soft UI）
  *
- * 设计参考：设计工作台 fe-ph-terminal（terminal-portfolio，satnaing 那套）——
- * 整页就是一个终端窗口：提示符 `you@dsh:~$`、等宽字体 14px/1.6、深色底，
- * 用户敲命令、结果当命令行输出打印下来。
+ * 设计参考：设计工作台 ui-neumorphism（neumorphism.io 那套）——同一底色上靠
+ * 「左上亮、右下暗」的双阴影把控件凸起来，按下/输入框则用 inset 变凹，几乎没有边框。
  *
- * 对齐规范的三条硬要求：
- *   1. **保留常见命令**（help / about / history / clear / open），别自造语法；
- *   2. **必须有 Tab 补全与 ↑ 历史**，否则键盘用户立刻出戏；
- *   3. 字号 14–15px 等宽、行高 1.6，深色底对比足够。
+ * 对齐规范的三条：
+ *   1. **底色 = 控件色**（浅色 #e0e0e0 / 暗色 #2b3038），换色就破功，所以卡片、输入框、
+ *      按钮全部用同一个底，只靠阴影分层；
+ *   2. **双阴影定生死**：`box-shadow: 10px 10px 24px <暗>, -10px -10px 24px <亮>`，
+ *      凹进去的控件加 `inset`；
+ *   3. **可访问性是硬伤**：规范说灰底灰字通常不到 3:1。所以文字一律用深海军蓝
+ *      `#1b2733`（在 #e0e0e0 上 12.3:1），次要信息 `#4c5a68`（6.2:1），
+ *      高亮不用淡黄，用深蓝底白字。
  *
- * 配色直接取自样张（不新造颜色）：
- *   底 #1e2127 · 正文 #dcdfe4 · 提示符绿 #b5bd68 · 路径蓝 #81a2be
- *   链接/高亮琥珀 #e8bf6a · 次要灰 #a6adb8 · 错误 #d16d6d
- *   （次要灰已从样张的 #7f8692 提亮到 #a6adb8：4.4:1 不满足规范要求的 ≥7:1，现 7.1:1）
+ * 另一条克制：规范提醒"别做大面积，只用在控件上"。所以**不做整页软阴影**——
+ * 页面留白、层级靠字号/间距，只有搜索框、卡片、按钮、历史胶囊是拟态件。
  *
  * ⚠ 信封 id 必须等于包名（check-plugins.mjs 校验，写错浏览器静默丢弃）。
  */
@@ -31,40 +32,61 @@ window.__ModuleLoader__.load({
     const TAB_ID = 'session-finder-main'
     const PANEL_ID = 'session-finder-view'
     const TAB_LABEL = '检索'
-    const PROMPT_USER = 'you@dsh'
-    const PROMPT_PATH = '~'
-    const MAX_LINES = 400
-
-    const COMMANDS = ['help', 'about', 'history', 'clear', 'open']
 
     const CSS = `
-.sf-term{display:flex;flex-direction:column;height:100%;background:#1e2127;color:#dcdfe4;
-  font-family:"Cascadia Code","JetBrains Mono",Consolas,"Courier New",monospace;
-  font-size:14px;line-height:1.6;letter-spacing:0}
-.sf-bar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:#22262e;
-  border-bottom:1px solid #2c313a;flex:0 0 auto}
-.sf-dot{width:10px;height:10px;border-radius:50%}
-.sf-bar-title{flex:1;text-align:center;color:#a6adb8;font-size:12px}
-.sf-scroll{flex:1;min-height:0;overflow:auto;padding:14px 16px 18px}
-.sf-line{white-space:pre-wrap;word-break:break-word}
-.sf-prompt{color:#b5bd68}
-.sf-path{color:#81a2be}
-.sf-cmd{color:#dcdfe4}
-.sf-dim{color:#a6adb8}
-.sf-amber{color:#e8bf6a}
-.sf-err{color:#d16d6d}
-.sf-hit{color:#c9cdd4}
-.sf-mark{background:#e8bf6a22;color:#e8bf6a;border-radius:2px;padding:0 1px}
-.sf-title{color:#dcdfe4;cursor:pointer;text-decoration:none}
-.sf-title:hover{color:#e8bf6a;text-decoration:underline}
-.sf-row{display:flex;align-items:center;gap:8px;padding:12px 16px;background:#1e2127;
-  border-top:1px solid #2c313a;flex:0 0 auto}
-.sf-input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:#dcdfe4;
-  font:inherit;caret-color:#b5bd68}
-.sf-input::placeholder{color:#8b929e}
-.sf-caret{display:inline-block;width:8px;height:15px;background:#b5bd68;vertical-align:-2px;
-  animation:sf-blink 1.1s steps(1) infinite}
-@keyframes sf-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.sf-page{--sf-base:#e0e0e0;--sf-dark:#bebebe;--sf-light:#ffffff;--sf-ink:#1b2733;--sf-ink-2:#4c5a68;--sf-accent:#22405e;
+  height:100%;overflow:auto;background:transparent;color:var(--sf-ink);
+  font-family:ui-sans-serif,system-ui,"Segoe UI","Microsoft YaHei",sans-serif;font-size:13.5px;line-height:1.65}
+html[data-ds-dark-theme] .sf-page{--sf-base:#2b3038;--sf-dark:#1c2026;--sf-light:#3a4048;--sf-ink:#eef1f4;--sf-ink-2:#b6bec8;--sf-accent:#9ec3e8}
+.sf-wrap{display:flex;flex-direction:column;gap:16px;padding:20px 22px 44px;max-width:920px;margin:0 auto}
+
+.sf-raise{background:var(--sf-base);border-radius:16px;
+  box-shadow:8px 8px 20px var(--sf-dark),-8px -8px 20px var(--sf-light)}
+.sf-sink{background:var(--sf-base);border-radius:14px;
+  box-shadow:inset 5px 5px 12px var(--sf-dark),inset -5px -5px 12px var(--sf-light)}
+
+.sf-head{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.sf-title{font-size:17px;font-weight:650;letter-spacing:.2px}
+.sf-sub{font-size:12px;color:var(--sf-ink-2)}
+.sf-spacer{flex:1}
+
+.sf-search{display:flex;gap:10px;align-items:stretch}
+.sf-field{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:10px 14px}
+.sf-field input{flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--sf-ink);font:inherit}
+.sf-field input::placeholder{color:var(--sf-ink-2);opacity:.85}
+.sf-go{padding:0 20px;font:inherit;font-weight:600;color:var(--sf-accent);background:var(--sf-base);
+  border:none;border-radius:14px;cursor:pointer;
+  box-shadow:6px 6px 14px var(--sf-dark),-6px -6px 14px var(--sf-light)}
+.sf-go:active{box-shadow:inset 4px 4px 10px var(--sf-dark),inset -4px -4px 10px var(--sf-light)}
+.sf-go[disabled]{color:var(--sf-ink-2);cursor:default}
+
+.sf-intent{font-size:12px;color:var(--sf-ink-2);padding:0 4px}
+
+.sf-label{font-size:12px;font-weight:600;color:var(--sf-ink-2);letter-spacing:.3px;padding:0 4px;display:flex;align-items:center;gap:8px}
+.sf-chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.sf-chip{padding:5px 12px;font-size:12px;color:var(--sf-ink);background:var(--sf-base);border:none;border-radius:999px;cursor:pointer;
+  box-shadow:4px 4px 10px var(--sf-dark),-4px -4px 10px var(--sf-light)}
+.sf-chip:hover{color:var(--sf-accent)}
+.sf-chip:active{box-shadow:inset 3px 3px 8px var(--sf-dark),inset -3px -3px 8px var(--sf-light)}
+.sf-chip small{color:var(--sf-ink-2);margin-left:6px}
+.sf-textbtn{background:none;border:none;color:var(--sf-ink-2);font:inherit;font-size:12px;cursor:pointer;padding:0 2px;text-decoration:underline;text-underline-offset:2px}
+
+.sf-card{padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.sf-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sf-name{font-size:14px;font-weight:650;color:var(--sf-ink);cursor:pointer}
+.sf-name:hover{color:var(--sf-accent);text-decoration:underline;text-underline-offset:2px}
+.sf-meta{font-size:11.5px;color:var(--sf-ink-2)}
+.sf-open{padding:4px 14px;font:inherit;font-size:12px;font-weight:600;color:var(--sf-accent);background:var(--sf-base);
+  border:none;border-radius:10px;cursor:pointer;
+  box-shadow:4px 4px 9px var(--sf-dark),-4px -4px 9px var(--sf-light)}
+.sf-open:active{box-shadow:inset 3px 3px 7px var(--sf-dark),inset -3px -3px 7px var(--sf-light)}
+.sf-hits{display:flex;flex-direction:column;gap:6px}
+.sf-hit{font-size:12.5px;color:var(--sf-ink-2);padding-left:10px;border-left:2px solid var(--sf-dark)}
+.sf-hit b{color:var(--sf-ink);font-weight:600}
+.sf-mark{background:var(--sf-accent);color:#fdfefe;border-radius:4px;padding:0 3px;font-weight:600}
+.sf-empty{padding:18px 4px;font-size:12.5px;color:var(--sf-ink-2)}
+.sf-err{font-size:12.5px;color:#9c2b2b}
+html[data-ds-dark-theme] .sf-err{color:#f0b4b4}
 `
 
     const cssId = 'dsh-session-finder/style'
@@ -76,325 +98,7 @@ window.__ModuleLoader__.load({
       document.head.appendChild(tag)
     }
 
-    const HELP = [
-      ['<任意词>', '检索会话（后端 session_find）'],
-      ['open <n>', '打开第 n 条结果的会话'],
-      ['history', '最近的检索记录（UI 与 AI 共用）'],
-      ['clear', '清屏'],
-      ['about', '这个面板在做什么'],
-      ['help', '这段说明'],
-    ]
-
-    function Panel(props) {
-      const openSession = props && typeof props.openSession === 'function' ? props.openSession : null
-      const [lines, setLines] = useState([])
-      const [input, setInput] = useState('')
-      const [busy, setBusy] = useState(false)
-      const [results, setResults] = useState([])
-      const [cmdHistory, setCmdHistory] = useState([])
-      const [histIndex, setHistIndex] = useState(-1)
-      const scrollRef = useRef(null)
-      const inputRef = useRef(null)
-
-      const push = useCallback((next) => {
-        setLines((prev) => {
-          const merged = prev.concat(next)
-          return merged.length > MAX_LINES ? merged.slice(merged.length - MAX_LINES) : merged
-        })
-      }, [])
-
-      const text = (value, cls) => ({ kind: 'text', value: String(value ?? ''), cls })
-
-      // 开场
-      useEffect(() => {
-        let alive = true
-        const boot = async () => {
-          const out = [
-            text('session finder · 终端模式', 'sf-dim'),
-            text('输入一句话检索会话；`help` 看命令。', 'sf-dim'),
-            text(''),
-          ]
-          try {
-            const res = await fetch(BASE + '/status', { cache: 'no-store' })
-            const s = await res.json()
-            if (alive && s.ok === true) {
-              out.push(text('index: ' + s.sessions + ' sessions / ' + s.docs + ' turns / ' + (s.bytes / 1048576).toFixed(1) + 'MB', 'sf-dim'))
-              out.push(text(''))
-            }
-          } catch {
-            /* 状态读不到不影响用 */
-          }
-          if (alive) push(out)
-        }
-        boot()
-        return () => {
-          alive = false
-        }
-      }, [push])
-
-      // 新内容滚到底
-      useEffect(() => {
-        const node = scrollRef.current
-        if (node !== null) node.scrollTop = node.scrollHeight
-      }, [lines])
-
-      const showResults = (query, body) => {
-        const sessions = body.sessions ?? []
-        const out = []
-        const intent = body.intent ?? {}
-        out.push(
-          text(
-            '  ' + sessions.length + ' 会话 · ' + (body.totalHits ?? 0) + ' 轮命中 · intent ' + (intent.source || '?') + '/' + (intent.intent || '?') +
-              (typeof intent.confidence === 'number' ? ' (' + intent.confidence.toFixed(2) + ')' : '') +
-              (body.plan?.relaxed ? ' · relaxed ' + body.plan.relaxed : ''),
-            'sf-dim',
-          ),
-        )
-        if (sessions.length === 0) out.push(text('  没有命中。换更短的词试试——中文单字也能搜。', 'sf-err'))
-
-        sessions.forEach((session, index) => {
-          out.push({
-            kind: 'session',
-            index: index + 1,
-            id: session.id,
-            title: session.title || '(未命名会话)',
-            meta: '  ' + (session.workspace || '-') + ' · ' + session.score,
-          })
-          for (const hit of session.hits ?? []) {
-            out.push({ kind: 'hit', role: hit.role, time: String(hit.time || '').slice(5, 16).replace('T', ' '), snippet: hit.snippet })
-          }
-        })
-        setResults(sessions)
-        push(out)
-      }
-
-      const runQuery = async (query) => {
-        setBusy(true)
-        push([text('')])
-        try {
-          const res = await fetch(BASE + '/search?limit=8&q=' + encodeURIComponent(query), { cache: 'no-store' })
-          const body = await res.json()
-          if (body.ok !== true) {
-            push([text('  ' + (body.error || body.code || '检索失败'), 'sf-err')])
-          } else {
-            showResults(query, body)
-          }
-        } catch (failure) {
-          push([text('  ' + String(failure?.message ?? failure), 'sf-err')])
-        } finally {
-          setBusy(false)
-        }
-      }
-
-      const showHistory = async () => {
-        try {
-          const res = await fetch(BASE + '/history?limit=10', { cache: 'no-store' })
-          const body = await res.json()
-          if (body.ok !== true) {
-            push([text('  历史读取失败', 'sf-err')])
-            return
-          }
-          if ((body.items ?? []).length === 0) {
-            push([text('  还没有检索记录。', 'sf-dim')])
-            return
-          }
-          push(
-            (body.items ?? []).map((item) =>
-              text(
-                '  ' + String(item.at).slice(5, 16).replace('T', ' ') + '  [' + (item.source === 'agent' ? 'ai' : 'me') + ']  ' + item.query + '  (' + item.hits + ')',
-                'sf-dim',
-              ),
-            ),
-          )
-        } catch (failure) {
-          push([text('  ' + String(failure?.message ?? failure), 'sf-err')])
-        }
-      }
-
-      const showAbout = () => {
-        push([
-          text(''),
-          text('  跨会话检索：把每条会话的对话建成一个本地索引（汉字二元组 + 首字），'),
-          text('  用一句人话定位「哪条会话、第几轮、什么片段」。'),
-          text(''),
-          text('  意图由 JEV 判定（话题 / 原句 / 工具 / 时间窗口），检索词由它筛过；'),
-          text('  结果只来自你自己的会话日志，索引是派生物，删掉可重建。'),
-          text('  点结果标题或用 `open <n>` 打开那条会话。', 'sf-dim'),
-          text(''),
-        ])
-      }
-
-      const submit = () => {
-        const raw = input.trim()
-        if (raw === '' || busy) return
-        setCmdHistory((prev) => prev.concat(raw).slice(-50))
-        setHistIndex(-1)
-        setInput('')
-
-        const lower = raw.toLowerCase()
-        push([{ kind: 'echo', value: raw }])
-
-        if (lower === 'help' || lower === '?') {
-          push([text(''), ...HELP.map(([cmd, desc]) => ({ kind: 'help', cmd, desc })), text('')])
-          return
-        }
-        if (lower === 'clear') {
-          setLines([])
-          setResults([])
-          return
-        }
-        if (lower === 'about') {
-          showAbout()
-          return
-        }
-        if (lower === 'history' || lower === 'h') {
-          showHistory()
-          return
-        }
-        const openMatch = /^open\s+(\d+)$/i.exec(raw)
-        if (openMatch !== null) {
-          const index = Number(openMatch[1]) - 1
-          const target = results[index]
-          if (target === undefined) {
-            push([text('  没有第 ' + (index + 1) + ' 条结果。先检索一次。', 'sf-err')])
-            return
-          }
-          open(target.id)
-          push([text('  打开：' + (target.title || target.id), 'sf-dim')])
-          return
-        }
-        // 其余一律当查询
-        runQuery(raw)
-      }
-
-      const open = (id) => {
-        if (openSession === null) {
-          push([text('  这个入口拿不到 uiWorkspace，打不开会话。', 'sf-err')])
-          return
-        }
-        try {
-          openSession(id)
-        } catch (failure) {
-          push([text('  打不开会话：' + String(failure?.message ?? failure), 'sf-err')])
-        }
-      }
-
-      const onKeyDown = (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          submit()
-          return
-        }
-        if (event.key === 'ArrowUp') {
-          event.preventDefault()
-          if (cmdHistory.length === 0) return
-          const next = histIndex < 0 ? cmdHistory.length - 1 : Math.max(0, histIndex - 1)
-          setHistIndex(next)
-          setInput(cmdHistory[next] ?? '')
-          return
-        }
-        if (event.key === 'ArrowDown') {
-          event.preventDefault()
-          if (histIndex < 0) return
-          const next = histIndex + 1
-          if (next >= cmdHistory.length) {
-            setHistIndex(-1)
-            setInput('')
-            return
-          }
-          setHistIndex(next)
-          setInput(cmdHistory[next] ?? '')
-          return
-        }
-        if (event.key === 'Tab') {
-          event.preventDefault()
-          const value = input.trim()
-          if (value === '') return
-          const hit = COMMANDS.find((cmd) => cmd.startsWith(value.toLowerCase()))
-          if (hit !== undefined) setInput(hit + ' ')
-          return
-        }
-        if (event.key === 'Escape') {
-          setInput('')
-        }
-      }
-
-      const renderLine = (line, index) => {
-        const key = 'l' + index
-        if (line.kind === 'echo') {
-          return el(
-            'div',
-            { className: 'sf-line', key },
-            el('span', { className: 'sf-prompt' }, PROMPT_USER),
-            el('span', { className: 'sf-dim' }, ':'),
-            el('span', { className: 'sf-path' }, PROMPT_PATH),
-            el('span', { className: 'sf-dim' }, '$ '),
-            el('span', { className: 'sf-cmd' }, line.value),
-          )
-        }
-        if (line.kind === 'session') {
-          return el(
-            'div',
-            { className: 'sf-line', key },
-            el('span', { className: 'sf-dim' }, '  ' + line.index + '. '),
-            el('span', { className: 'sf-title', onClick: () => open(line.id), title: line.id }, line.title),
-            el('span', { className: 'sf-dim' }, line.meta),
-          )
-        }
-        if (line.kind === 'hit') {
-          return el(
-            'div',
-            { className: 'sf-line', key },
-            el('span', { className: 'sf-dim' }, '     ' + line.role.padEnd(9) + line.time + '  '),
-            el('span', { className: 'sf-hit' }, renderSnippet(line.snippet)),
-          )
-        }
-        if (line.kind === 'help') {
-          return el(
-            'div',
-            { className: 'sf-line', key },
-            el('span', { className: 'sf-amber' }, '  ' + line.cmd.padEnd(12)),
-            el('span', { className: 'sf-dim' }, line.desc),
-          )
-        }
-        return el('div', { className: 'sf-line ' + (line.cls || ''), key }, line.value)
-      }
-
-      return el(
-        'div',
-        { className: 'sf-term' },
-        el(
-          'div',
-          { className: 'sf-bar' },
-          el('span', { className: 'sf-dot', style: { background: '#ff5f57' } }),
-          el('span', { className: 'sf-dot', style: { background: '#febc2e' } }),
-          el('span', { className: 'sf-dot', style: { background: '#28c840' } }),
-          el('span', { className: 'sf-bar-title' }, PROMPT_USER + ':' + PROMPT_PATH + ' — session finder'),
-        ),
-        el('div', { className: 'sf-scroll', ref: scrollRef, onClick: () => inputRef.current && inputRef.current.focus() }, lines.map(renderLine)),
-        el(
-          'div',
-          { className: 'sf-row' },
-          el('span', { className: 'sf-prompt' }, PROMPT_USER),
-          el('span', { className: 'sf-dim' }, ':'),
-          el('span', { className: 'sf-path' }, PROMPT_PATH),
-          el('span', { className: 'sf-dim' }, '$ '),
-          el('input', {
-            className: 'sf-input',
-            ref: inputRef,
-            value: input,
-            placeholder: busy ? '检索中…' : '敲一句话，或 help 看命令',
-            onChange: (event) => setInput(event.target.value),
-            onKeyDown,
-            spellCheck: false,
-            autoComplete: 'off',
-          }),
-          el('span', { className: 'sf-caret' }),
-        ),
-      )
-    }
-
-    /** 片段里的 «命中» → 琥珀高亮 */
+    /** 片段里的 «命中» → 深底白字的高亮块 */
     const renderSnippet = (value) => {
       const parts = []
       let rest = String(value ?? '')
@@ -411,6 +115,216 @@ window.__ModuleLoader__.load({
       }
       if (rest !== '') parts.push(rest)
       return parts.length === 0 ? String(value ?? '') : parts
+    }
+
+    function Panel(props) {
+      const openSession = props && typeof props.openSession === 'function' ? props.openSession : null
+      const [query, setQuery] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [result, setResult] = useState(null)
+      const [error, setError] = useState('')
+      const [status, setStatus] = useState(null)
+      const [history, setHistory] = useState([])
+      const inputRef = useRef(null)
+
+      const loadSide = useCallback(async () => {
+        try {
+          const [sRes, hRes] = await Promise.all([
+            fetch(BASE + '/status', { cache: 'no-store' }),
+            fetch(BASE + '/history?limit=10', { cache: 'no-store' }),
+          ])
+          const s = await sRes.json()
+          const h = await hRes.json()
+          if (s.ok === true) setStatus(s)
+          if (h.ok === true) setHistory(h.items ?? [])
+        } catch {
+          /* 侧信息读不到不影响检索 */
+        }
+      }, [])
+
+      useEffect(() => {
+        loadSide()
+        const timer = setInterval(loadSide, 15000)
+        return () => clearInterval(timer)
+      }, [loadSide])
+
+      const run = useCallback(
+        async (text) => {
+          const value = String(text ?? '').trim()
+          if (value === '' || busy) return
+          setBusy(true)
+          setError('')
+          try {
+            const res = await fetch(BASE + '/search?limit=10&q=' + encodeURIComponent(value), { cache: 'no-store' })
+            const body = await res.json()
+            if (body.ok !== true) setError(body.error || body.code || '检索失败')
+            else setResult(body)
+          } catch (failure) {
+            setError(String(failure?.message ?? failure))
+          } finally {
+            setBusy(false)
+            loadSide()
+          }
+        },
+        [busy, loadSide],
+      )
+
+      const clearHistory = async () => {
+        try {
+          await fetch(BASE + '/history/clear', { method: 'POST' })
+          setHistory([])
+        } catch {
+          /* 清不掉就算了 */
+        }
+      }
+
+      const open = (id) => {
+        if (openSession === null) {
+          setError('这个入口拿不到 uiWorkspace，打不开会话。')
+          return
+        }
+        try {
+          openSession(id)
+        } catch (failure) {
+          setError('打不开会话：' + String(failure?.message ?? failure))
+        }
+      }
+
+      // ↑ 把上一次查询填回输入框（键盘顺手，不引入命令模式）
+      const onKeyDown = (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          run(query)
+          return
+        }
+        if (event.key === 'ArrowUp' && history.length > 0 && query === '') {
+          event.preventDefault()
+          setQuery(history[0].query ?? '')
+        }
+      }
+
+      const intent = result?.ok === true ? result.intent : null
+      const sessions = result?.ok === true ? result.sessions ?? [] : []
+
+      return el(
+        'div',
+        { className: 'sf-page' },
+        el(
+          'div',
+          { className: 'sf-wrap' },
+          el(
+            'div',
+            { className: 'sf-head' },
+            el('div', null, el('div', { className: 'sf-title' }, '会话检索'), el('div', { className: 'sf-sub' }, '按意思找「这件事在哪条会话里聊过」')),
+            el('div', { className: 'sf-spacer' }),
+            status?.ok === true
+              ? el('div', { className: 'sf-sub' }, status.sessions + ' 条会话 · ' + status.docs + ' 轮 · ' + (status.bytes / 1048576).toFixed(1) + ' MB')
+              : null,
+          ),
+
+          el(
+            'div',
+            { className: 'sf-search' },
+            el(
+              'div',
+              { className: 'sf-sink sf-field' },
+              el('input', {
+                ref: inputRef,
+                value: query,
+                placeholder: '例如：定时任务是什么时候加的 / 上次改 cordis.patch.yml 是哪次',
+                onChange: (event) => setQuery(event.target.value),
+                onKeyDown,
+                spellCheck: false,
+              }),
+            ),
+            el('button', { className: 'sf-go', onClick: () => run(query), disabled: busy }, busy ? '检索中' : '检索'),
+          ),
+
+          intent !== null
+            ? el(
+                'div',
+                { className: 'sf-intent' },
+                '意图 ' +
+                  intent.source +
+                  '/' +
+                  intent.intent +
+                  (typeof intent.confidence === 'number' ? ' · ' + intent.confidence.toFixed(2) : '') +
+                  ' · 命中 ' +
+                  sessions.length +
+                  ' 会话' +
+                  (result.plan?.relaxed ? ' · 已放宽（' + result.plan.relaxed + '）' : ''),
+              )
+            : null,
+
+          error !== '' ? el('div', { className: 'sf-err' }, error) : null,
+
+          history.length > 0
+            ? el(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                el(
+                  'div',
+                  { className: 'sf-label' },
+                  '最近检索',
+                  el('div', { className: 'sf-spacer' }),
+                  el('button', { className: 'sf-textbtn', onClick: clearHistory }, '清空'),
+                ),
+                el(
+                  'div',
+                  { className: 'sf-chip-row' },
+                  ...history.map((item, index) =>
+                    el(
+                      'button',
+                      {
+                        className: 'sf-chip',
+                        key: String(item.at) + index,
+                        title: (item.source === 'agent' ? 'AI · ' : '我 · ') + item.at + ' · 命中 ' + item.hits,
+                        onClick: () => {
+                          setQuery(item.query)
+                          run(item.query)
+                        },
+                      },
+                      (item.source === 'agent' ? '🤖 ' : '') + item.query,
+                      el('small', null, String(item.hits)),
+                    ),
+                  ),
+                ),
+              )
+            : null,
+
+          result !== null && sessions.length === 0 && result.ok === true
+            ? el('div', { className: 'sf-empty' }, '没有命中。换更短的关键词试试——中文单字也能搜。')
+            : null,
+
+          ...sessions.map((session) =>
+            el(
+              'div',
+              { className: 'sf-raise sf-card', key: session.id },
+              el(
+                'div',
+                { className: 'sf-card-head' },
+                el('span', { className: 'sf-name', onClick: () => open(session.id), title: session.id }, session.title || '（未命名会话）'),
+                el('span', { className: 'sf-meta' }, (session.workspace || '-') + ' · ' + session.score),
+                el('div', { className: 'sf-spacer' }),
+                el('button', { className: 'sf-open', onClick: () => open(session.id) }, '打开'),
+              ),
+              el(
+                'div',
+                { className: 'sf-hits' },
+                ...(session.hits ?? []).map((hit, index) =>
+                  el(
+                    'div',
+                    { className: 'sf-hit', key: String(hit.seq) + index },
+                    el('b', null, hit.role === 'user' ? '你' : hit.role === 'assistant' ? '助手' : '工具'),
+                    el('span', { className: 'sf-meta' }, ' ' + String(hit.time || '').slice(5, 16).replace('T', ' ') + '　'),
+                    renderSnippet(hit.snippet),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      )
     }
 
     function apply(ctx) {
@@ -459,8 +373,8 @@ window.__ModuleLoader__.load({
               return el(
                 'svg',
                 { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'currentColor' },
-                el('circle', { cx: 6.8, cy: 6.8, r: 4.4, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }),
-                el('path', { d: 'M10.2 10.2l3.6 3.6', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', fill: 'none' }),
+                el('circle', { cx: 7, cy: 7, r: 4.6, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 }),
+                el('path', { d: 'M10.4 10.4l3.4 3.4', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', fill: 'none' }),
               )
             },
           )
