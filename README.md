@@ -146,6 +146,10 @@ exports.inject = ['slots', 'locale']   // 按实际用到的服务列，参考 d
 
 **调试提示**：DSH 的 bundle rev 是基于 **client artifact 文件元数据**（mtime/ctime/size）算的，不是内容哈希；改了 `client.js` 才会换 rev，只改 `package.json` 的某些字段 rev 不变。页面硬刷新 `Ctrl+Shift+R` 才会拉新 bundle。
 
+## 事故复盘
+
+- [会话打开卡死：plugin-gate 每次 sync 枚举工具 schema + 全量事件数组（2026-12-06）](docs/事故-会话打开卡死-2026-12-06.md)
+
 ## 历史
 
 由三个仓库合并而来，各自完整提交历史保留（`git subtree`）：
