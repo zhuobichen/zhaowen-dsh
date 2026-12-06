@@ -24,8 +24,9 @@ const TOOLS = [
   'mcp__mathmodeling__audit_paper',
   'mcp__weflow__wechat_get_messages',
   'blender_rt_see', 'team_task_create',
+  'ig5_profile', 'subagent_fork',
 ]
-const SPECIAL = ['pinky', 'aram-mayhem', 'mathmodeling', 'blender', 'team_task']
+const SPECIAL = ['pinky', 'aram-mayhem', 'mathmodeling', 'blender', 'team_task', 'ig5', 'subagent_fork']
 const RULES = [
   { title: ['手机管理'], enable: ['pinky'] },
   { title: ['数学建模'], enable: ['mathmodeling'] },
@@ -96,6 +97,8 @@ function makeEnv() {
     visible(filter, 'ops_bash') && visible(filter, 'mcp__weflow__wechat_get_messages'))
   check('原生前缀也按需：普通会话裁掉 blender / team_task',
     !visible(filter, 'blender_rt_see') && !visible(filter, 'team_task_create'))
+  check('精确名也按需：裁掉 subagent_fork、ig5 前缀',
+    !visible(filter, 'subagent_fork') && !visible(filter, 'ig5_profile'))
 
   // 原生前缀也能被 Agent 自助注入
   const mediaAgent = env.makeAgent('a-media', '随便一个会话')
@@ -105,6 +108,16 @@ function makeEnv() {
   check('原生前缀可被 mcp_enable 注入', rb.ok === true, JSON.stringify(rb))
   check('注入后 blender 不再被 deny', visible(env.restricts.at(-1), 'blender_rt_see'))
   check('同一次注入不影响 team_task', !visible(env.restricts.at(-1), 'team_task_create'))
+
+  // 精确名能力：subagent_fork 单独一个工具，也能独立放行
+  const revAgent = env.makeAgent('a-rev', '随便一个会话')
+  env.handlers.get('agent/created')({ agent: revAgent })
+  const ig5 = await enableTool.execute({ server: 'ig5' }, { agent: revAgent })
+  check('ig5 前缀可注入', ig5.ok === true, JSON.stringify(ig5))
+  check('注入 ig5 后 ig5_profile 可见', visible(env.restricts.at(-1), 'ig5_profile'))
+  const fork = await enableTool.execute({ server: 'subagent_fork' }, { agent: revAgent })
+  check('精确名 subagent_fork 可注入', fork.ok === true, JSON.stringify(fork))
+  check('注入后 subagent_fork 可见', visible(env.restricts.at(-1), 'subagent_fork'))
 
   // 模型自助：不审批、直接生效
   const enable = env.registered.find((d) => d.name === 'mcp_enable')
@@ -130,7 +143,7 @@ function makeEnv() {
   // 清单
   const listTool = env.registered.find((d) => d.name === 'mcp_list')
   const listing = await listTool.execute({}, { agent: plain })
-  check('mcp_list 返回五个能力', listing.ok === true && listing.servers.length === 5, JSON.stringify(listing).slice(0, 200))
+  check('mcp_list 返回七个能力', listing.ok === true && listing.servers.length === 7, JSON.stringify(listing).slice(0, 200))
 }
 
 // ── 场景 B：显式 approval:true ──
