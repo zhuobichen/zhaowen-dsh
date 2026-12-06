@@ -161,7 +161,7 @@ const WINDOW_CRITERIA = {
   quarter: '最近 90 天',
 }
 
-const routeIntent = async (jev, query, catalogSample, log = () => {}) => {
+const routeIntent = async (jev, query, catalogSample, candidates = [], log = () => {}) => {
   if (jev === false) return heuristicIntent(query)
   try {
     const state = {
@@ -171,10 +171,28 @@ const routeIntent = async (jev, query, catalogSample, log = () => {}) => {
       recent_sessions: catalogSample,
     }
     const questions = {
-      intent: { type: 'choice', prompt: '这条检索的主要意图是哪一类？', criteria: INTENT_CRITERIA },
-      scope: { type: 'choice', prompt: '检索范围要不要包含工具调用？', criteria: SCOPE_CRITERIA },
-      window: { type: 'choice', prompt: '有没有隐含的时间范围？', criteria: WINDOW_CRITERIA },
+      intent: { type: 'choice', instructions: '这条检索的主要意图是哪一类？', criteria: INTENT_CRITERIA },
+      scope: { type: 'choice', instructions: '检索范围要不要包含工具调用？', criteria: SCOPE_CRITERIA },
+      window: { type: 'choice', instructions: '有没有隐含的时间范围？', criteria: WINDOW_CRITERIA },
     }
+    // 查询词筛选：每个候选词一个 noul 问题（同一次调用里，边际成本≈0）。
+    // 依据是 weflow 的实测：JEV 排序不可靠，但"在给定候选里做选择"很准——
+    // 它能稳定留下真正的查询词、否掉 n-gram 碎片（「是怎」「做一」这种）。
+    const terms = candidates.slice(0, 12)
+    terms.forEach((token, index) => {
+      // 契约要求 noul 必须带 criteria 或 instructions（实测：只给 prompt 会被 400 拒），
+      // 所以两个都给：criteria 用来把"什么算关键词"讲清楚。
+      questions['t' + index] = {
+        type: 'noul',
+        instructions:
+          '判断候选词「' + token + '」是否值得用来检索会话记录。' +
+          '它是用户查询里的一个可能关键词；如果它只是把两个相邻字硬拼起来的碎片（如「是怎」「做一」「么做」），应当判否。',
+        criteria: {
+          true: '这是一个真实、可检索的语义单元（名词/动词/项目名/工具名/术语）',
+          false: '只是相邻字拼起来的碎片，或纯虚词组合',
+        },
+      }
+    })
     const startedAt = Date.now()
     const decided = await jev.decide(state, questions)
     const usage = decided.usage ?? {}
@@ -191,12 +209,29 @@ const routeIntent = async (jev, query, catalogSample, log = () => {}) => {
     const intent = decided.answers.intent?.choice
     const scope = decided.answers.scope?.choice
     const window = decided.answers.window?.choice
+    const kept = []
+    let missingTermFields = 0
+    terms.forEach((token, index) => {
+      const answer = decided.answers['t' + index]
+      // noul 的答案可能是 {noul: 0.53} 也可能是裸数字，两种都认
+      const value = Number(typeof answer === 'number' ? answer : answer?.noul)
+      if (!Number.isFinite(value)) {
+        missingTermFields += 1
+        return
+      }
+      if (value >= 0.5) kept.push(token)
+    })
+    if (missingTermFields > 0) log('jev term-select: ' + missingTermFields + ' 个候选缺 noul 字段（契约不符，按保留处理）')
+
     return {
       source: 'jev',
       intent: intent in INTENT_CRITERIA ? intent : 'topic',
       scope: scope in SCOPE_CRITERIA ? scope : 'text',
       window: window in WINDOW_CRITERIA ? window : 'any',
       confidence: intent === undefined ? undefined : decided.answers.intent?.probabilities?.[intent],
+      // 全被否也退回全部候选：宁可多搜，不要因为一次判断把查询清空
+      keptTerms: kept.length > 0 ? kept : terms,
+      droppedTerms: terms.filter((token) => !kept.includes(token)),
       usage: decided.usage,
     }
   } catch (failure) {
@@ -525,8 +560,10 @@ export function apply(ctx, config = {}) {
       }
     })()
 
-    const intent = intentOverride ?? (await routeIntent(jev, literal, sample, log))
-    const plan = planOf(intent, tokens.slice(0, 24))
+    const intent = intentOverride ?? (await routeIntent(jev, literal, sample, tokens.slice(0, 12), log))
+    // JEV 选了词就用它选中的（它否掉的 n-gram 碎片不进 FTS）；启发式/全否时用原 token
+    const effectiveTokens = Array.isArray(intent.keptTerms) && intent.keptTerms.length > 0 ? intent.keptTerms : tokens.slice(0, 24)
+    const plan = planOf(intent, effectiveTokens)
     // 稀有长词强制包含：把"最长的那个词"当作必须命中项（如果它在足够少的会话里出现过）。
     // 不做这一步，「会话检索插件」会被一条只是频繁提到「检索」的长会话抢走首位。
     let must = ''
@@ -618,7 +655,7 @@ export function apply(ctx, config = {}) {
     const payload = {
       ok: true,
       intent,
-      plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs) },
+      plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs), tokens: plan.tokens },
       sessions,
       totalHits: rows.length,
     }
