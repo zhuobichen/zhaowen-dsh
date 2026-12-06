@@ -231,27 +231,60 @@ function capabilityOf(toolName, special) {
   return undefined
 }
 
-/** 会话标题：先问 sessionTitle 服务，再折日志里的 session/title。 */
+/** 会话标题：先问 sessionTitle 服务，再折日志里的 session/title。
+ *
+ * 性能（2026-12-06 事故）：两个来源都会物化事件数组——sessionTitle.get() 内部是
+ * foldSessionTitle(session.snapshotEvents())，兜底以前也直接 snapshotEvents()。
+ * 每次 sync 都为一个标题把整份日志铺一遍（十万级事件时是主线程杀手）。现在：
+ *   1. 按 session.seq 记忆化，同一 seq 重复取直接命中；
+ *   2. 兜底只用 eventAt() 回看末尾 TITLE_LOOKBACK 条，不再物化全量。
+ */
+const TITLE_LOOKBACK = 200
+const titleMemo = new Map() // sessionId -> { seq, title }
+
 function titleOf(ctx, session) {
+  const sessionId = typeof session?.id === 'string' && session.id !== '' ? session.id : undefined
+  const seq = typeof session?.seq === 'number' ? session.seq : undefined
+  if (sessionId !== undefined && seq !== undefined) {
+    const hit = titleMemo.get(sessionId)
+    if (hit !== undefined && hit.seq === seq) return hit.title
+  }
+  const title = computeTitle(ctx, session)
+  if (sessionId !== undefined && seq !== undefined) {
+    if (titleMemo.size > 2000) titleMemo.clear()
+    titleMemo.set(sessionId, { seq, title })
+  }
+  return title
+}
+
+/** titleOf 的实际计算（未命中缓存时才走）。
+ *
+ * 顺序：先快后慢——先用 eventAt 回看末尾 TITLE_LOOKBACK 条（真实标题事件都是
+ * 「用户改标题/自动命名」时追加的，基本都在末尾），命中就返回；实在找不到才问
+ * sessionTitle 服务（它内部 foldSessionTitle(snapshotEvents()) 是 O(全部事件) 的，
+ * 只能作为最后兜底）。旧实现把慢的放前面，等于每次都在付全量代价。
+ */
+function computeTitle(ctx, session) {
+  const last = typeof session?.seq === 'number' ? session.seq : undefined
+  if (last !== undefined && typeof session?.eventAt === 'function') {
+    try {
+      const from = Math.max(0, last - TITLE_LOOKBACK)
+      for (let seq = last - 1; seq >= from; seq -= 1) {
+        const e = session.eventAt(seq)
+        if (e?.type === 'session/title' && typeof e.data?.title === 'string') return e.data.title
+      }
+    } catch {
+      // 回看失败就继续问服务
+    }
+  }
   const titles = ctx.get?.('sessionTitle')
   if (titles && typeof titles.get === 'function') {
     try {
       const snap = titles.get(session)
       if (snap && typeof snap === 'object' && typeof snap.title === 'string') return snap.title
     } catch {
-      // 退到折日志
+      // 服务也不可用就返回 undefined
     }
-  }
-  try {
-    const events = typeof session?.snapshotEvents === 'function' ? session.snapshotEvents() : undefined
-    if (Array.isArray(events)) {
-      for (let i = events.length - 1; i >= 0; i -= 1) {
-        const e = events[i]
-        if (e?.type === 'session/title' && typeof e.data?.title === 'string') return e.data.title
-      }
-    }
-  } catch {
-    // 读不到就返回 undefined
   }
   return undefined
 }
@@ -390,12 +423,7 @@ export function apply(ctx, rawConfig) {
       ...(Array.isArray(config.profiles[entry?.profile]) ? config.profiles[entry.profile] : []),
       ...config.alwaysOn,
     ]
-    let known = []
-    try {
-      known = ctx.tools.schemas().map(schema => schema.name)
-    } catch (error) {
-      debug('schemas() 读取失败：', String(error))
-    }
+    const known = knownToolNames()
     debug(`known=${known.join(',') || '(空)'}`)
     const allow = new Set()
     const unattributed = []
@@ -450,6 +478,25 @@ export function apply(ctx, rawConfig) {
     return set
   }
 
+  /** 工具目录的 schema 名集合缓存。性能关键：ctx.tools.schemas() 每次都要把整个
+   *  工具目录投影一遍并做无损 JSON 校验（事故 profile 里 39% 的热点），而目录只在
+   *  tools/change 时变。 */
+  let knownNamesCache = null
+  /** tools/change 的同一 tick 去重标记：一次目录变更只重算一轮。 */
+  let toolsChangeQueued = false
+
+  /** 取工具名集合（带缓存）。 */
+  function knownToolNames() {
+    if (knownNamesCache !== null) return knownNamesCache
+    try {
+      knownNamesCache = ctx.tools.schemas().map((schema) => schema.name)
+    } catch (error) {
+      debug('schemas() 读取失败：', String(error))
+      knownNamesCache = []
+    }
+    return knownNamesCache
+  }
+
   /** 对某个 agent 落一次限制：profile 白名单（可选）先算，再扣掉没放行的特殊 server。 */
   function sync(agent) {
     const id = sessionIdOf(agent)
@@ -462,8 +509,7 @@ export function apply(ctx, rawConfig) {
       : entry
     debug(`sync session=${id} entry=${JSON.stringify(entry)} mode=${mode}`)
 
-    let known = []
-    try { known = ctx.tools.schemas().map(schema => schema.name) } catch (error) { debug('schemas() 读取失败：', String(error)) }
+    const known = knownToolNames()
 
     // 没被放行的按需能力（MCP server 或原生插件前缀）：整批从目录里扣掉
     const enabled = enabledServersFor(agent)
@@ -719,9 +765,17 @@ export function apply(ctx, rawConfig) {
   // 会话中途才注册上来的工具：重算一次，否则它们会漏进受限会话。
   // 遍历快照，避免 sync 里先删后加把同一个 agent 又排到队尾导致死循环。
   ctx.on('tools/change', () => {
-    for (const agent of [...applied.keys()]) {
-      try { sync(agent) } catch { /* 单个 agent 失败不影响其他 */ }
-    }
+    // 目录变了，schema 名集合失效
+    knownNamesCache = null
+    // 同一次变更可能连发多次：合并成同一 tick 一轮，别为每个 agent 各付一次全量
+    if (toolsChangeQueued) return
+    toolsChangeQueued = true
+    queueMicrotask(() => {
+      toolsChangeQueued = false
+      for (const agent of [...applied.keys()]) {
+        try { sync(agent) } catch { /* 单个 agent 失败不影响其他 */ }
+      }
+    })
   })
 
   // —— /gate 命令 ——

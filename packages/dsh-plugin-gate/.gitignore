@@ -1,2 +1,5 @@
 .tmp/
 test/.tmp-test-*/
+
+# 性能事故修复前的回滚备份（本地保留，不进仓库）
+index.js.bak-*
