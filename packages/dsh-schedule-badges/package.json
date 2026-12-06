@@ -1,9 +1,9 @@
 {
   "name": "@zhuobichen/dsh-schedule-badges",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "给「自动化任务」列表每行补上工作区与会话徽章，不用点进去才知道任务投给谁。",
+  "description": "给「自动化任务」列表每行补上工作区/会话徽章、错过标记和补跑按钮（AI 也能按）。",
   "license": "MIT",
   "main": "./index.js",
   "exports": {
@@ -15,17 +15,21 @@
   },
   "files": [
     "index.js",
+    "missed.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
     "README.md"
   ],
+  "scripts": {
+    "test": "node --test test/missed.test.mjs"
+  },
   "dsh": {
     "id": "dsh-schedule-badges",
     "name": "自动化任务徽章",
-    "version": "0.1.0",
-    "permissions": "只读客户端 remote（schedule.catalog / session.list），在自动化任务面板注入展示徽章",
+    "version": "0.2.0",
+    "permissions": "读 schedule.catalog/history 与会话标题；在自动化任务面板注入徽章、错过标记与补跑按钮；注册 schedule_run / schedule_missed 两个工具，POST /run 补跑一次",
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
