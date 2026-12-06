@@ -23,8 +23,9 @@ const TOOLS = [
   'mcp__aram-mayhem__get_my_trend',
   'mcp__mathmodeling__audit_paper',
   'mcp__weflow__wechat_get_messages',
+  'blender_rt_see', 'team_task_create',
 ]
-const SPECIAL = ['pinky', 'aram-mayhem', 'mathmodeling']
+const SPECIAL = ['pinky', 'aram-mayhem', 'mathmodeling', 'blender', 'team_task']
 const RULES = [
   { title: ['手机管理'], enable: ['pinky'] },
   { title: ['数学建模'], enable: ['mathmodeling'] },
@@ -93,6 +94,17 @@ function makeEnv() {
     && !visible(filter, 'mcp__mathmodeling__audit_paper'))
   check('普通会话保留原生与 weflow',
     visible(filter, 'ops_bash') && visible(filter, 'mcp__weflow__wechat_get_messages'))
+  check('原生前缀也按需：普通会话裁掉 blender / team_task',
+    !visible(filter, 'blender_rt_see') && !visible(filter, 'team_task_create'))
+
+  // 原生前缀也能被 Agent 自助注入
+  const mediaAgent = env.makeAgent('a-media', '随便一个会话')
+  env.handlers.get('agent/created')({ agent: mediaAgent })
+  const enableTool = env.registered.find((d) => d.name === 'mcp_enable')
+  const rb = await enableTool.execute({ server: 'blender' }, { agent: mediaAgent })
+  check('原生前缀可被 mcp_enable 注入', rb.ok === true, JSON.stringify(rb))
+  check('注入后 blender 不再被 deny', visible(env.restricts.at(-1), 'blender_rt_see'))
+  check('同一次注入不影响 team_task', !visible(env.restricts.at(-1), 'team_task_create'))
 
   // 模型自助：不审批、直接生效
   const enable = env.registered.find((d) => d.name === 'mcp_enable')
@@ -118,7 +130,7 @@ function makeEnv() {
   // 清单
   const listTool = env.registered.find((d) => d.name === 'mcp_list')
   const listing = await listTool.execute({}, { agent: plain })
-  check('mcp_list 返回三个 server', listing.ok === true && listing.servers.length === 3, JSON.stringify(listing).slice(0, 160))
+  check('mcp_list 返回五个能力', listing.ok === true && listing.servers.length === 5, JSON.stringify(listing).slice(0, 200))
 }
 
 // ── 场景 B：显式 approval:true ──

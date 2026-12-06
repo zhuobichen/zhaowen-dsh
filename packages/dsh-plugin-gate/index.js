@@ -210,6 +210,24 @@ function serverOf(toolName) {
   return cut <= 0 ? undefined : rest.slice(0, cut)
 }
 
+/**
+ * 这个工具属于哪个「按需能力」。
+ *
+ * 两种形态都认：
+ *   - MCP server：`mcp__pinky__phone_tap` → `pinky`（要求 special 里有这个 server 名）
+ *   - 原生插件前缀：`blender_rt_see` / `team_task_create` → `blender` / `team_task`
+ *     （要求 special 里有该前缀；按 `前缀_` 匹配，所以 `team_task` 不会误吃 `team_taskx_*`）
+ */
+function capabilityOf(toolName, special) {
+  if (typeof toolName !== 'string') return undefined
+  const srv = serverOf(toolName)
+  if (srv !== undefined) return special.includes(srv) ? srv : undefined
+  for (const name of special) {
+    if (toolName === name || toolName.startsWith(name + '_')) return name
+  }
+  return undefined
+}
+
 /** 会话标题：先问 sessionTitle 服务，再折日志里的 session/title。 */
 function titleOf(ctx, session) {
   const titles = ctx.get?.('sessionTitle')
@@ -444,12 +462,12 @@ export function apply(ctx, rawConfig) {
     let known = []
     try { known = ctx.tools.schemas().map(schema => schema.name) } catch (error) { debug('schemas() 读取失败：', String(error)) }
 
-    // 没被放行的特殊 server：整批从目录里扣掉
+    // 没被放行的按需能力（MCP server 或原生插件前缀）：整批从目录里扣掉
     const enabled = enabledServersFor(agent)
     const blocked = new Set()
     for (const name of known) {
-      const srv = serverOf(name)
-      if (srv !== undefined && config.special.includes(srv) && !enabled.has(srv)) blocked.add(name)
+      const cap = capabilityOf(name, config.special)
+      if (cap !== undefined && !enabled.has(cap)) blocked.add(name)
     }
 
     if (mode !== 'allow' && blocked.size === 0) {
@@ -527,14 +545,15 @@ export function apply(ctx, rawConfig) {
     }
   }
 
-  const specialTools = (server) => {
+  /** 某个按需能力名下的全部工具（MCP server 名或原生插件前缀都行）。 */
+  const specialTools = (capability) => {
     let all = []
     try {
       all = ctx.tools.schemas()
     } catch {
       return []
     }
-    return all.filter((t) => serverOf(t.name) === server)
+    return all.filter((t) => capabilityOf(t.name, config.special) === capability)
   }
 
   // 整段兜底：这一层出错只该让「按需注入」不可用，不该让整个闸门（乃至宿主树）起不来。
@@ -542,8 +561,9 @@ export function apply(ctx, rawConfig) {
   ctx.tools.register(defineTool({
     name: 'mcp_list',
     description:
-      '列出被按需注入的 MCP server（默认不进上下文的那几个）：工具数、估算 token、本会话是否已注入、'
-      + '哪些会话标题会自动注入。需要其中的能力时，先看这里，再 mcp_enable（会请用户审批）。',
+      '列出被按需注入的能力（默认不进上下文的那些，可能是 MCP server，也可能是一组原生工具前缀）：'
+      + '工具数、估算 token、本会话是否已注入、哪些会话标题会自动注入。'
+      + '需要其中的能力时，先看这里，再 mcp_enable 注入（默认不审批）。',
     parameters: {},
     output: JSON_OUTPUT,
     async execute(_args, exec) {
@@ -583,7 +603,7 @@ export function apply(ctx, rawConfig) {
     async execute(args, exec) {
       const server = typeof args?.server === 'string' ? args.server.trim() : ''
       if (!config.special.includes(server)) {
-        return { ok: false, error: `「${server}」不是按需 server；可用：${config.special.join(', ') || '(未配置)'}` }
+        return { ok: false, error: `「${server}」不是按需能力；可用：${config.special.join(', ') || '(未配置)'}` }
       }
       const agent = exec?.agent
       const id = sessionIdOf(agent)
@@ -733,7 +753,7 @@ export function apply(ctx, rawConfig) {
       const sub = argv[1] ?? 'list'
       const server = argv[2]
       if (sub === 'list') {
-        if (config.special.length === 0) return { kind: 'success', text: '没有配置按需 server（config.special 为空）。' }
+        if (config.special.length === 0) return { kind: 'success', text: '没有配置按需能力（config.special 为空）。' }
         const enabled = enabledServersFor(agent)
         const lines = config.special.map((name) => {
           const tools = specialTools(name).length
