@@ -84,6 +84,7 @@ window.__ModuleLoader__.load({
       const [result, setResult] = useState(null)
       const [error, setError] = useState('')
       const [status, setStatus] = useState(null)
+      const [history, setHistory] = useState([])
 
       const loadStatus = useCallback(async () => {
         try {
@@ -94,11 +95,22 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      const loadHistory = useCallback(async () => {
+        try {
+          const res = await fetch(BASE + '/history?limit=12', { cache: 'no-store' })
+          const body = await res.json()
+          if (body.ok === true) setHistory(body.items ?? [])
+        } catch {
+          /* 历史读不到不影响检索 */
+        }
+      }, [])
+
       useEffect(() => {
         loadStatus()
+        loadHistory()
         const timer = setInterval(loadStatus, 8000)
         return () => clearInterval(timer)
-      }, [loadStatus])
+      }, [loadStatus, loadHistory])
 
       const runSearch = async () => {
         const text = query.trim()
@@ -114,6 +126,33 @@ window.__ModuleLoader__.load({
           setError(String(failure?.message ?? failure))
         } finally {
           setBusy(false)
+          loadHistory()
+        }
+      }
+
+      const rerun = (text) => {
+        setQuery(text)
+        setBusy(true)
+        setError('')
+        fetch(BASE + '/search?q=' + encodeURIComponent(text) + '&limit=12', { cache: 'no-store' })
+          .then((res) => res.json())
+          .then((body) => {
+            if (body.ok !== true) setError(body.error || body.code || '检索失败')
+            setResult(body)
+          })
+          .catch((failure) => setError(String(failure?.message ?? failure)))
+          .finally(() => {
+            setBusy(false)
+            loadHistory()
+          })
+      }
+
+      const clearHistory = async () => {
+        try {
+          await fetch(BASE + '/history/clear', { method: 'POST' })
+          setHistory([])
+        } catch {
+          /* 清不掉就算了 */
         }
       }
 
@@ -182,6 +221,39 @@ window.__ModuleLoader__.load({
 
         result !== null && sessions.length === 0 && result.ok === true
           ? el('div', { className: 'sf-empty' }, '没有命中。换更短的关键词试试——中文单字也能搜。')
+          : null,
+
+        history.length > 0
+          ? el(
+              'div',
+              { className: 'sf-card' },
+              el(
+                'div',
+                { className: 'sf-row', style: { paddingBottom: 2 } },
+                el('span', { className: 'sf-meta', style: { fontWeight: 600, color: 'var(--dsw-alias-fg-2)' } }, '最近检索'),
+                el('span', { style: { flex: 1 } }),
+                el('button', { className: 'sf-btn', onClick: clearHistory, title: '清空历史' }, '清空'),
+              ),
+              ...history.map((item, index) =>
+                el(
+                  'div',
+                  { className: 'sf-row', key: String(item.at) + index },
+                  el('span', { className: 'sf-role' }, item.source === 'agent' ? 'AI' : '我'),
+                  el('span', { className: 'sf-meta', style: { minWidth: 78 } }, String(item.at || '').slice(5, 16).replace('T', ' ')),
+                  el(
+                    'button',
+                    {
+                      className: 'sf-btn',
+                      style: { border: 'none', padding: '0 4px', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 360 },
+                      title: item.query,
+                      onClick: () => rerun(item.query),
+                    },
+                    item.query,
+                  ),
+                  el('span', { className: 'sf-meta' }, '命中 ' + item.hits + (item.top ? ' · ' + String(item.top).slice(0, 18) : '')),
+                ),
+              ),
+            )
           : null,
 
         ...sessions.map((session) =>

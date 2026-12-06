@@ -238,6 +238,11 @@ export function apply(ctx, config = {}) {
       CREATE TABLE IF NOT EXISTS sessions(
         id TEXT PRIMARY KEY, title TEXT, cwd TEXT, updated_at INTEGER, docs INTEGER, indexed_at INTEGER
       );
+      CREATE TABLE IF NOT EXISTS history(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER, query TEXT, source TEXT, intent TEXT, window TEXT, hits INTEGER, top TEXT
+      );
+      CREATE INDEX IF NOT EXISTS history_at ON history(at DESC);
       CREATE VIRTUAL TABLE IF NOT EXISTS docs USING fts5(
         tokens,
         session_id UNINDEXED, seq UNINDEXED, role UNINDEXED, time UNINDEXED, text UNINDEXED,
@@ -436,8 +441,75 @@ export function apply(ctx, config = {}) {
   }
   //#endregion
 
+  //#region 检索历史（UI 与 agent 共用一份）
+  /**
+   * 记一条检索历史。
+   * 5 分钟内同一个查询（同一来源）只更新计数，不重复堆行——面板上
+   * "同一个词连点五次"不该变成五条历史。
+   */
+  const recordSearch = ({ query, source, intent, hits, top }) => {
+    if (db === undefined) return
+    const text = String(query ?? '').trim()
+    if (text === '') return
+    const now = Date.now()
+    try {
+      const recent = db
+        .prepare('SELECT id FROM history WHERE query = ? AND source = ? AND at > ? ORDER BY at DESC LIMIT 1')
+        .get(text, source, now - 300_000)
+      if (recent !== undefined) {
+        db.prepare('UPDATE history SET at = ?, intent = ?, window = ?, hits = ?, top = ? WHERE id = ?').run(
+          now,
+          intent,
+          null,
+          hits,
+          top,
+          recent.id,
+        )
+        return
+      }
+      db.prepare('INSERT INTO history (at, query, source, intent, window, hits, top) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+        now,
+        text,
+        source,
+        intent,
+        null,
+        hits,
+        top,
+      )
+      // 只留最近 500 条
+      db.prepare('DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY at DESC LIMIT 500)').run()
+    } catch {
+      /* 历史写不上不影响检索本身 */
+    }
+  }
+
+  const historyOf = (limit = 20) => {
+    if (db === undefined) return { ok: false, code: 'NO_INDEX', error: dbError }
+    const take = Math.min(100, Math.max(1, Number(limit) || 20))
+    try {
+      const rows = db
+        .prepare('SELECT at, query, source, intent, hits, top FROM history ORDER BY at DESC LIMIT ?')
+        .all(take)
+      return {
+        ok: true,
+        count: rows.length,
+        items: rows.map((row) => ({
+          at: isoOf(Number(row.at)),
+          query: row.query,
+          source: row.source,
+          intent: row.intent,
+          hits: Number(row.hits) || 0,
+          top: row.top || '',
+        })),
+      }
+    } catch (failure) {
+      return { ok: false, code: 'HISTORY_FAILED', error: messageOf(failure) }
+    }
+  }
+  //#endregion
+
   //#region 检索
-  const search = async ({ query, limit = 12, intentOverride } = {}) => {
+  const search = async ({ query, limit = 12, intentOverride, source = 'ui', record = true } = {}) => {
     if (db === undefined) return { ok: false, code: 'NO_INDEX', error: dbError || '索引库没打开' }
     const { tokens, literal } = queryTokens(query)
     if (tokens.length === 0) return { ok: false, code: 'EMPTY_QUERY', error: '查询没有可用关键词' }
@@ -543,13 +615,23 @@ export function apply(ctx, config = {}) {
       }
     })
 
-    return {
+    const payload = {
       ok: true,
       intent,
       plan: { matchAll: plan.matchAll, roles: plan.roles, since: isoOf(plan.sinceMs) },
       sessions,
       totalHits: rows.length,
     }
+    if (record === true) {
+      recordSearch({
+        query: literal,
+        source,
+        intent: intent.intent,
+        hits: sessions.length,
+        top: sessions[0]?.title ?? '',
+      })
+    }
+    return payload
   }
   //#endregion
 
@@ -647,7 +729,11 @@ export function apply(ctx, config = {}) {
       },
       output: OUTPUT,
       execute: async (args) => {
-        const result = await search({ query: args.query, limit: Math.min(50, Math.max(1, Number(args.limit) || 8)) })
+        const result = await search({
+          query: args.query,
+          limit: Math.min(50, Math.max(1, Number(args.limit) || 8)),
+          source: 'agent',
+        })
         return { ...result, text: format(result) }
       },
     }),
@@ -677,6 +763,26 @@ export function apply(ctx, config = {}) {
           (turn) => `#${turn.seq} [${turn.role} ${String(turn.time).slice(0, 16)}] ${String(turn.text).replace(/\s+/g, ' ').slice(0, 300)}`,
         )
         return { ...result, text: (result.title ? '会话：' + result.title + '\n' : '') + lines.join('\n') }
+      },
+    }),
+  )
+  ctx.tools.register(
+    defineTool({
+      name: 'session_history',
+      description:
+        '看最近检索过什么（UI 与 agent 共用一份历史，每条带来源 ui/agent、意图、命中数、首位会话标题）。' +
+        '想知道"用户刚才查了什么/我在这个会话里查过什么"时用。',
+      parameters: {
+        limit: { type: 'number', description: '最多几条（1-100，默认 20）' },
+      },
+      output: OUTPUT,
+      execute: async (args) => {
+        const result = historyOf(args.limit)
+        if (result.ok !== true) return { ...result, text: '读取历史失败：' + (result.error ?? result.code) }
+        const lines = result.items.map(
+          (item) => `- ${item.at.slice(5, 16)} [${item.source}] 「${item.query}」 意图 ${item.intent ?? '-'} 命中 ${item.hits} 首位 ${item.top || '-'}`,
+        )
+        return { ...result, text: lines.length === 0 ? '还没有检索历史。' : lines.join('\n') }
       },
     }),
   )
@@ -740,8 +846,27 @@ export function apply(ctx, config = {}) {
                 const url = new URL(String(req.url ?? '/'), 'http://localhost')
                 const query = url.searchParams.get('q') ?? ''
                 const limit = Number(url.searchParams.get('limit') ?? '12')
-                const result = await search({ query, limit })
+                const source = url.searchParams.get('source') === 'agent' ? 'agent' : 'ui'
+                const result = await search({ query, limit, source })
                 json(result.ok ? 200 : 400, result)
+                return
+              }
+              if (pathname === '/history' && method === 'GET') {
+                const url = new URL(String(req.url ?? '/'), 'http://localhost')
+                json(200, historyOf(Number(url.searchParams.get('limit') ?? '20')))
+                return
+              }
+              if (pathname === '/history/clear' && method === 'POST') {
+                if (db === undefined) {
+                  json(503, { ok: false, code: 'NO_INDEX', error: dbError })
+                  return
+                }
+                try {
+                  db.exec('DELETE FROM history')
+                  json(200, { ok: true })
+                } catch (failure) {
+                  json(500, { ok: false, error: messageOf(failure) })
+                }
                 return
               }
               if (pathname === '/read' && method === 'GET') {
