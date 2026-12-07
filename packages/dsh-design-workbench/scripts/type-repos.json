@@ -1,0 +1,100 @@
+[
+ {
+  "repo": "atelier-anchor/smiley-sans",
+  "stars": 14995,
+  "pushed": "2024-12-10",
+  "license": "OFL-1.1",
+  "desc": "得意黑 Smiley Sans：一款在人文观感和几何特征中寻找平衡的中文黑体"
+ },
+ {
+  "repo": "Buernia/Tiejili",
+  "stars": 741,
+  "pushed": "2023-01-31",
+  "license": "OFL-1.1",
+  "desc": "铁蒺藜体，基于 Reggae One 的开源中文字体。An open-source font that extends Fontworks’ Reggae One to Chinese."
+ },
+ {
+  "repo": "Chenyu-otf/chenyuluoyan_thin",
+  "stars": 2526,
+  "pushed": "2025-02-28",
+  "license": "OFL-1.1",
+  "desc": "「辰宇落雁體」是我與韋辰在學校的自主學習計畫，由韋辰負責書寫，我進行後製而成。手寫字型就像是我們將字詞複寫於紙上，讓字跡留下，以這種近似雋永的形式封裝，使被複寫的日常沒有保存期限，也像是一種永恆的召喚，在任何無法抵達的以後，都能為你書寫成篇"
+ },
+ {
+  "repo": "lxgw/yozai-font",
+  "stars": 1318,
+  "pushed": "2026-11-26",
+  "license": "OFL-1.1",
+  "desc": "A Chinese handwriting font derived from YozFont. 一款衍生于 YozFont 的中文手写字型。"
+ },
+ {
+  "repo": "lxgw/LxgwWenKai",
+  "stars": 27424,
+  "pushed": "2026-11-26",
+  "license": "OFL-1.1",
+  "desc": "An open-source Chinese font derived from Fontworks' Klee One. 一款开源中文字体，基于 FONTWORKS 出品字体 Klee One 衍生。  "
+ },
+ {
+  "repo": "TrionesType/zhuque",
+  "stars": 3649,
+  "pushed": "2026-07-23",
+  "license": "OFL-1.1",
+  "desc": "朱雀仿宋/朱雀宋朝/Zhuque Fangsong: An open-source Fangsong typeface project"
+ },
+ {
+  "repo": "SolidZORO/zpix-pixel-font",
+  "stars": 3121,
+  "pushed": "2026-09-24",
+  "license": null,
+  "desc": "Zpix (最像素) is a pixel font (中文像素字体), supporting English, Chinese (Simplified + Traditional) and Japanese."
+ },
+ {
+  "repo": "TakWolf/ark-pixel-font",
+  "stars": 5068,
+  "pushed": "2026-12-05",
+  "license": "MIT",
+  "desc": "开源的泛拉丁与泛中日韩像素字体，黑体风格"
+ },
+ {
+  "repo": "TakWolf/fusion-pixel-font",
+  "stars": 3573,
+  "pushed": "2026-12-05",
+  "license": "MIT",
+  "desc": "开源的泛拉丁与泛中日韩像素字体，黑体风格"
+ },
+ {
+  "repo": "SpeedyOrc-C/HoYo-Glyphs",
+  "stars": 984,
+  "pushed": "2025-05-29",
+  "license": "NOASSERTION",
+  "desc": "Constructed scripts by HoYoverse 米哈游的架空文字"
+ },
+ {
+  "repo": "maoken-fonts/MaokenAssortedSans",
+  "stars": 213,
+  "pushed": "2026-12-06",
+  "license": "OFL-1.1",
+  "desc": "《猫啃什锦黑》仓库"
+ },
+ {
+  "repo": "Warren2060/ChillRound",
+  "stars": 412,
+  "pushed": "2026-01-05",
+  "license": "OFL-1.1",
+  "desc": "圆体字体拓展计划立项"
+ },
+ {
+  "repo": "adobe-fonts/source-han-serif",
+  "stars": 9879,
+  "pushed": "2024-07-30",
+  "license": "NOASSERTION",
+  "desc": "Source Han Serif | 思源宋体 | 思源宋體 | 思源宋體 香港 | 源ノ明朝 | 본명조"
+ },
+ {
+  "repo": "lxgw/LxgwWenKaiTC",
+  "stars": 948,
+  "pushed": "2026-11-19",
+  "license": "OFL-1.1",
+  "desc": "The Traditional Chinese Edition of LXGW WenKai."
+ }
+]
