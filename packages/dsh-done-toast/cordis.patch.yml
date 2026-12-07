@@ -1,0 +1,12 @@
+# Bundle patch layer：会话完成通知。
+# 宿主半身监听 agent/status、记完成事件；客户端半身在右下角浮层画通知卡片。
+- insert:
+    - id: done-toast
+      name: '@zhuobichen/dsh-done-toast'
+      config:
+        # 跑多久才值得通知（毫秒）：太短的回合（问一句答一句）不打扰
+        minRunMs: 8000
+        # 保留多少条历史事件
+        keep: 50
+        # 通知里"最后一句"截断长度
+        textChars: 120

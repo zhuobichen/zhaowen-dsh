@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Done toast">
+  <rect width="128" height="128" rx="28" fill="#1B1B2F"/>
+  <!-- 一个对勾气泡 -->
+  <g fill="none" stroke="#7C6CF5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 34h48a10 10 0 0 1 10 10v40a10 10 0 0 1-10 10H54l-16 12V94h-8a10 10 0 0 1-10-10V44a10 10 0 0 1 10-10z"/>
+    <path d="M50 62l10 10 22-22"/>
+  </g>
+</svg>

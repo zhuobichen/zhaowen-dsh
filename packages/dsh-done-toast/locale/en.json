@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Done toast",
+    "description": "When a session finishes, a small card appears bottom-right with its workspace, session title, run time and last line; click it to jump there."
+  }
+}

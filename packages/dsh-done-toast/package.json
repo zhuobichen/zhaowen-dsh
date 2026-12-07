@@ -1,0 +1,25 @@
+{
+  "name": "@zhuobichen/dsh-done-toast",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "会话跑完时在右下角弹一条通知：哪个工作区、哪条会话、跑了多久、最后一句，点一下跳过去。",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"],
+  "dsh": {
+    "id": "dsh-done-toast",
+    "name": "完成通知",
+    "version": "0.1.0",
+    "permissions": "读会话状态与标题、HTTP 路由(/dsh-done-toast-*)、客户端浮层",
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "immediately": true, "inject": [] }
+  }
+}
