@@ -4,8 +4,8 @@
     - id: done-toast
       name: '@zhuobichen/dsh-done-toast'
       config:
-        # 跑多久才值得通知（毫秒）：太短的回合（问一句答一句）不打扰
-        minRunMs: 8000
+        # 完成就通知：0 = 不设门槛（默认）。想静音"问一句答一句"再调大，例如 3000
+        minRunMs: 0
         # 保留多少条历史事件
         keep: 50
         # 通知里"最后一句"截断长度

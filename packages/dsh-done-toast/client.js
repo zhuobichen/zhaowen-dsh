@@ -1,11 +1,13 @@
 /**
- * dsh-done-toast · 浏览器半边：右下角浮层。
+ * dsh-done-toast · 浏览器半边（事件驱动，不轮询）
  *
- * 只做三件事：轮询主机侧的完成事件 → 画成卡片 → 点一下跳过去。
- * 不自己判断"谁跑完了"（那是主机侧 agent/status 的活），也不读会话日志。
+ * 「某条会话跑完了」这件事在浏览器里**能直接收到**：客户端 remote 面导出了
+ * `api-session/status` 事件（`ui-session` 自己就是这么感知 running 变化的）。
+ * 所以这里订阅它、自己算 running→idle，只有需要标题/工作区/最后一句时才向宿主
+ * 请求一次 `/info`——**一次完成一个请求**，没有轮询。
  *
- * 为什么放在 `shell.overlay`：它横跨所有列、在滚动容器之外，正好放浮层；
- * 注意浮层本身 `pointer-events: none`，卡片刻意开 `auto`，否则点不动。
+ * 降级：万一 `remote.$on` 不可用（版本差异），退回轮询 `/list?since=`，
+ * 功能不变、只是慢一点。
  *
  * ⚠ 信封 id 必须等于包名（check-plugins 校验，写错浏览器静默丢弃）。
  */
@@ -21,7 +23,7 @@ window.__ModuleLoader__.load({
 
     const BASE = '/dsh-done-toast'
     const CURSOR_KEY = 'dsh.done-toast.cursor'
-    const POLL_MS = 5000
+    const FALLBACK_POLL_MS = 5000
     const AUTO_DISMISS_MS = 15000
 
     const CSS = `
@@ -54,86 +56,118 @@ window.__ModuleLoader__.load({
       document.head.appendChild(tag)
     }
 
-    const readCursor = () => {
-      try {
-        const raw = window.localStorage.getItem(CURSOR_KEY)
-        const value = Number(raw)
-        if (Number.isFinite(value) && value > 0) return value
-      } catch {
-        /* 读不到就当首次 */
-      }
-      // 首次进入：只补最近 15 分钟的，避免把历史完成全部弹一遍
-      return Date.now() - 15 * 60_000
-    }
-
-    const writeCursor = (value) => {
-      try {
-        window.localStorage.setItem(CURSOR_KEY, String(value))
-      } catch {
-        /* 存不上就每次重新补，反正只弹最近 15 分钟 */
-      }
-    }
-
-    const ago = (at) => {
-      const diff = Math.max(0, Date.now() - at)
-      if (diff < 60_000) return '刚刚'
-      if (diff < 3_600_000) return Math.floor(diff / 60_000) + ' 分钟前'
-      return Math.floor(diff / 3_600_000) + ' 小时前'
-    }
-
     const fmtDuration = (ms) => {
-      const sec = Math.round((Number(ms) || 0) / 1000)
+      const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000))
       if (sec < 60) return sec + ' 秒'
-      const min = Math.floor(sec / 60)
-      return min + ' 分 ' + (sec % 60) + ' 秒'
+      return Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒'
     }
 
     function Toasts(props) {
       const openSession = props && typeof props.openSession === 'function' ? props.openSession : null
       const [items, setItems] = useState([])
-      const cursor = useRef(readCursor())
+      const seen = useRef(new Set())
+      const runningSince = useRef(new Map())
 
       const dismiss = useCallback((id) => {
         setItems((prev) => prev.filter((item) => item.id !== id))
       }, [])
 
-      const poll = useCallback(async () => {
+      /** 收到"某会话跑完了"：补一次详情，然后弹卡片。 */
+      const handleDone = useCallback(async (sessionId, durationMs, at) => {
+        if (typeof sessionId !== 'string' || sessionId === '') return
+        let info = {}
         try {
-          const res = await fetch(BASE + '/list?since=' + cursor.current, { cache: 'no-store' })
+          const res = await fetch(BASE + '/info?id=' + encodeURIComponent(sessionId), { cache: 'no-store' })
           const body = await res.json()
-          if (body.ok !== true) return
-          // 抑制：**你正在看的那条会话**不弹（不然每轮对话都弹一次，纯噪音）。
-          // 当前会话标题来自 document.title（布局层会写成 `<会话标题> — <产品名>`）。
-          const activeTitle = String(document.title || '').split(' — ')[0].trim()
-          const fresh = (body.items ?? []).filter(
-            (item) =>
-              typeof item.at === 'number' &&
-              item.at > cursor.current &&
-              !(activeTitle !== '' && String(item.title || '').trim() === activeTitle),
-          )
-          if (fresh.length === 0) {
-            if (typeof body.latest === 'number' && body.latest > cursor.current) cursor.current = body.latest
-            return
-          }
-          cursor.current = Math.max(cursor.current, ...fresh.map((item) => item.at))
-          writeCursor(cursor.current)
-          setItems((prev) => {
-            const known = new Set(prev.map((item) => item.id))
-            const add = fresh.filter((item) => !known.has(item.id))
-            return add.concat(prev).slice(0, 4)
-          })
+          if (body.ok === true) info = body
         } catch {
-          /* 主机没起来：下一轮再试 */
+          /* 详情拿不到就画个只有时间和 id 的卡片 */
         }
+        // 抑制：你正在看的那条会话不弹（否则每轮对话都弹一次）
+        const activeTitle = String(document.title || '').split(' — ')[0].trim()
+        const title = String(info.title || '')
+        if (activeTitle !== '' && title !== '' && title === activeTitle) return
+
+        const id = 'done-' + sessionId + '-' + at
+        if (seen.current.has(id)) return
+        seen.current.add(id)
+
+        const item = {
+          id,
+          sessionId,
+          at,
+          durationMs,
+          title,
+          workspace: String(info.workspace || ''),
+          text: String(info.text || ''),
+        }
+        setItems((prev) => [item].concat(prev).slice(0, 4))
       }, [])
 
+      // 主路径：订阅宿主事件，自己在浏览器里算 running→idle
       useEffect(() => {
-        poll()
-        const timer = setInterval(poll, POLL_MS)
-        return () => clearInterval(timer)
-      }, [poll])
+        let dispose
+        try {
+          const ctxRemote = window.__DSH_DONE_TOAST_REMOTE__
+          if (ctxRemote !== undefined && typeof ctxRemote.$on === 'function') {
+            dispose = ctxRemote.$on('api-session/status', (sessionId, running) => {
+              if (typeof sessionId !== 'string') return
+              if (running === true) {
+                if (!runningSince.current.has(sessionId)) runningSince.current.set(sessionId, Date.now())
+                return
+              }
+              const since = runningSince.current.get(sessionId)
+              runningSince.current.delete(sessionId)
+              const at = Date.now()
+              handleDone(sessionId, since === undefined ? 0 : at - since, at)
+            })
+          }
+        } catch {
+          dispose = undefined
+        }
+        return () => {
+          if (typeof dispose === 'function') dispose()
+        }
+      }, [handleDone])
 
-      // 自动消失：每条到点自己走
+      // 降级路径：拿不到 remote.$on 时轮询（功能相同，只是慢）
+      useEffect(() => {
+        if (window.__DSH_DONE_TOAST_EVENT_DRIVEN__ === true) return undefined
+        let cursor = (() => {
+          try {
+            const value = Number(window.localStorage.getItem(CURSOR_KEY))
+            if (Number.isFinite(value) && value > 0) return value
+          } catch {
+            /* 首次 */
+          }
+          return Date.now() - 15 * 60_000
+        })()
+
+        const poll = async () => {
+          try {
+            const res = await fetch(BASE + '/list?since=' + cursor, { cache: 'no-store' })
+            const body = await res.json()
+            if (body.ok !== true) return
+            for (const item of (body.items ?? []).slice().reverse()) {
+              if (typeof item.at !== 'number' || item.at <= cursor) continue
+              cursor = Math.max(cursor, item.at)
+              try {
+                window.localStorage.setItem(CURSOR_KEY, String(cursor))
+              } catch {
+                /* 存不上就每次重补最近 15 分钟 */
+              }
+              handleDone(item.sessionId, item.durationMs, item.at)
+            }
+          } catch {
+            /* 主机没起来：下一轮 */
+          }
+        }
+        poll()
+        const timer = setInterval(poll, FALLBACK_POLL_MS)
+        return () => clearInterval(timer)
+      }, [handleDone])
+
+      // 到点自动消失
       useEffect(() => {
         if (items.length === 0) return undefined
         const timers = items.map((item) => setTimeout(() => dismiss(item.id), AUTO_DISMISS_MS))
@@ -152,11 +186,12 @@ window.__ModuleLoader__.load({
               className: 'dt-card',
               key: item.id,
               onClick: () => {
-                if (openSession === null) return
-                try {
-                  openSession(item.sessionId)
-                } catch {
-                  /* 会话没了就只是点了没反应 */
+                if (openSession !== null) {
+                  try {
+                    openSession(item.sessionId)
+                  } catch {
+                    /* 会话没了就只是点了没反应 */
+                  }
                 }
                 dismiss(item.id)
               },
@@ -182,7 +217,7 @@ window.__ModuleLoader__.load({
               ),
             ),
             item.text !== '' ? el('div', { className: 'dt-text' }, item.text) : null,
-            el('div', { className: 'dt-meta' }, '跑了 ' + fmtDuration(item.durationMs) + ' · ' + ago(item.at) + ' 完成'),
+            el('div', { className: 'dt-meta' }, '跑了 ' + fmtDuration(item.durationMs) + ' · 刚刚完成'),
           ),
         ),
       )
@@ -194,6 +229,36 @@ window.__ModuleLoader__.load({
         if (off['done-toast'] === true) return
       } catch {
         /* localStorage 不可用就当全开 */
+      }
+
+      // 把 remote 面交给组件（组件在 render 里拿不到 ctx）；同时标记事件驱动是否可用
+      let remote
+      try {
+        remote = typeof ctx.get === 'function' ? ctx.get('remote') : undefined
+      } catch {
+        remote = undefined
+      }
+      // 有些版本 remote 是 ctx 上的属性而不是 get() 得到的服务
+      if (remote === undefined && typeof ctx.remote === 'object') remote = ctx.remote
+      const eventDriven = remote !== undefined && typeof remote.$on === 'function'
+      try {
+        window.__DSH_DONE_TOAST_REMOTE__ = remote
+        window.__DSH_DONE_TOAST_EVENT_DRIVEN__ = eventDriven
+      } catch {
+        /* 只读环境忽略 */
+      }
+      // 上报一次：事后可以看到浏览器到底走的哪条路
+      try {
+        fetch(BASE + '/mode', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            mode: eventDriven ? 'event' : 'poll',
+            reason: remote === undefined ? 'remote 不可用' : 'remote.$on 不可用',
+          }),
+        }).catch(() => {})
+      } catch {
+        /* 忽略 */
       }
 
       const openSession = (sessionId) => {
@@ -221,7 +286,7 @@ window.__ModuleLoader__.load({
           )
         })
       } catch {
-        /* 浮层注册失败就安静地没有通知，不影响其它功能 */
+        /* 浮层注册失败就安静地没有通知 */
       }
     }
 

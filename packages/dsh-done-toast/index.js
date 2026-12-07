@@ -23,7 +23,10 @@ export const inject = ['tools']
 
 const ROUTE = '/dsh-done-toast'
 
-const DEFAULTS = { minRunMs: 8000, keep: 50, textChars: 120 }
+// minRunMs 默认 0 = **不设门槛**：跑完就通知。
+// 之前默认 8 秒是想"别为问一句答一句打扰"，但那等于把短任务的通知全吞了，
+// 用户要的是"每次跑完都告诉我"，所以门槛默认关；需要静音短任务时再调大。
+const DEFAULTS = { minRunMs: 0, keep: 50, textChars: 120 }
 
 const serviceOf = (ctx, key) => {
   try {
@@ -46,6 +49,8 @@ export function apply(ctx, config = {}) {
   const settings = { ...DEFAULTS, ...config }
   const events = []
   const running = new Map()
+  // 客户端上报"我走的是哪条路"：event = 订阅 remote.$on；poll = 降级轮询
+  let lastMode = { mode: '', at: 0, reason: '' }
   let seq = 0
 
   /** 会话标题：先问 sessionTitle，再折 session/title 事件。 */
@@ -150,7 +155,8 @@ export function apply(ctx, config = {}) {
     running.delete(sessionId)
 
     const duration = Date.now() - previous.since
-    if (duration < Math.max(500, Number(settings.minRunMs) || 8000)) return
+    const floor = Math.max(0, Number(settings.minRunMs) || 0)
+    if (floor > 0 && duration < floor) return
 
     const place = workspaceOf(previous.cwd)
     pushEvent({
@@ -193,6 +199,23 @@ export function apply(ctx, config = {}) {
             }
             const method = String(req.method ?? 'GET').toUpperCase()
 
+            if (pathname === '/mode' && method === 'POST') {
+              let body = {}
+              try {
+                const raw = await new Promise((resolve) => {
+                  const chunks = []
+                  req.on('data', (chunk) => chunks.push(chunk))
+                  req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+                })
+                body = raw === '' ? {} : JSON.parse(raw)
+              } catch {
+                body = {}
+              }
+              lastMode = { mode: String(body.mode ?? ''), reason: String(body.reason ?? ''), at: Date.now() }
+              json(200, { ok: true, mode: lastMode })
+              return
+            }
+
             if (pathname === '/list' && method === 'GET') {
               const url = new URL(String(req.url ?? '/'), 'http://localhost')
               const since = Number(url.searchParams.get('since') ?? '0') || 0
@@ -203,6 +226,37 @@ export function apply(ctx, config = {}) {
                 latest: events[0]?.at ?? 0,
                 total: events.length,
                 running: running.size,
+                clientMode: lastMode,
+              })
+              return
+            }
+
+            // 事件驱动路径用：客户端收到 api-session/status 的"跑完了"之后，
+            // 只要标题/工作区/最后一句，所以是一次性查询，不是列表轮询。
+            if (pathname === '/info' && method === 'GET') {
+              const url = new URL(String(req.url ?? '/'), 'http://localhost')
+              const id = url.searchParams.get('id') ?? ''
+              if (id === '') {
+                json(400, { ok: false, code: 'MISSING_ID' })
+                return
+              }
+              const sessions = serviceOf(ctx, 'sessions')
+              let session
+              try {
+                session = sessions !== undefined && typeof sessions.get === 'function' ? sessions.get(id) : undefined
+              } catch {
+                session = undefined
+              }
+              const cwd = typeof session?.header?.cwd === 'string' ? session.header.cwd : running.get(id)?.cwd ?? ''
+              const place = workspaceOf(cwd)
+              json(200, {
+                ok: true,
+                sessionId: id,
+                live: session !== undefined,
+                title: titleOf(session) || running.get(id)?.title || '',
+                workspace: place.workspace,
+                cwd: place.cwd,
+                text: session === undefined ? '' : lastTextOf(session),
               })
               return
             }
