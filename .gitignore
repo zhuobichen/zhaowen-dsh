@@ -8,10 +8,14 @@ lib/
 *.bak
 *.bak-*
 
-# 例外：这个包的 lib/ 是手写源码（没有 src/、没有 build 脚本），
+# 例外：这些包的 lib/ 是手写源码（没有 src/、没有 build 脚本），
 # 不提交的话别人 clone 下来包是坏的。详见 BUILD.md。
 !/packages/dsh-web-search-yuanbao/lib/
 !/packages/dsh-web-search-yuanbao/lib/**
+!/packages/dsh-one/lib/
+!/packages/dsh-one/lib/**
+!/packages/dsh-session-finder/lib/
+!/packages/dsh-session-finder/lib/**
 .tmp-aibase
 
 # skills/ 下的 Python 技能跑完会留字节码缓存，不提交

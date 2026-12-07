@@ -3,7 +3,12 @@
   "version": "0.1.0",
   "description": "朝闻录：把 qchat-cli 的运行状态、表情库、梗库、人情冷暖画成一个 Web UI 标签。",
   "license": "MIT",
-  "files": ["index.js", "client.js", "cordis.patch.yml", "README.md"],
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -22,7 +27,12 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
   }
 }
