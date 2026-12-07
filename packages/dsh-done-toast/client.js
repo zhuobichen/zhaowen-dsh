@@ -56,6 +56,67 @@ window.__ModuleLoader__.load({
       document.head.appendChild(tag)
     }
 
+    /**
+     * 系统级通知（浏览器 Notification）：标签页切走/最小化时由操作系统弹出。
+     *
+     * 为什么要它：页面内浮层只在页面可见时有意义；真离开浏览器就没用了。
+     * 权限模型：Notification.requestPermission 需要用户手势，所以在第一次
+     * 点击/按键时申请一次（挂一次性监听）。
+     */
+    const notifyState = { asked: false }
+
+    const ensurePermission = () => {
+      if (typeof Notification === 'undefined') return
+      if (Notification.permission !== 'default') return
+      if (notifyState.asked) return
+      notifyState.asked = true
+      try {
+        Notification.requestPermission().catch(() => {})
+      } catch {
+        /* 老浏览器：忽略 */
+      }
+    }
+
+    /** 只有在"用户看不到页面"时才走系统通知，避免和浮层重复打扰。 */
+    const pageHidden = () => {
+      try {
+        if (document.visibilityState === 'hidden') return true
+        if (typeof document.hasFocus === 'function') return !document.hasFocus()
+      } catch {
+        /* 判断不了就当可见 */
+      }
+      return false
+    }
+
+    const fireSystemNotification = (item, openSession) => {
+      if (typeof Notification === 'undefined') return false
+      if (Notification.permission !== 'granted') return false
+      if (!pageHidden()) return false
+      try {
+        const title = (item.workspace ? item.workspace + ' · ' : '') + (item.title || String(item.sessionId).slice(0, 8))
+        const body = (item.text || '跑完了') + '（' + fmtDuration(item.durationMs) + '）'
+        const note = new Notification(title, { body, tag: item.id, silent: false })
+        note.onclick = () => {
+          try {
+            window.focus()
+          } catch {
+            /* 聚焦失败不影响跳转 */
+          }
+          if (openSession !== null) {
+            try {
+              openSession(item.sessionId)
+            } catch {
+              /* 会话没了 */
+            }
+          }
+          note.close()
+        }
+        return true
+      } catch {
+        return false
+      }
+    }
+
     const fmtDuration = (ms) => {
       const sec = Math.max(0, Math.round((Number(ms) || 0) / 1000))
       if (sec < 60) return sec + ' 秒'
@@ -101,11 +162,40 @@ window.__ModuleLoader__.load({
           workspace: String(info.workspace || ''),
           text: String(info.text || ''),
         }
+        // 页面在前台 → 浮层；不在前台 → 系统通知（两者只出一个，不重复打扰）
+        if (fireSystemNotification(item, openSession)) {
+          try {
+            fetch(BASE + '/shown', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId, title: item.title, workspace: item.workspace, durationMs, at, channel: 'system' }),
+            }).catch(() => {})
+          } catch {
+            /* 回执失败不影响通知 */
+          }
+          return
+        }
+
         setItems((prev) => [item].concat(prev).slice(0, 4))
+        // 回执：证明卡片真的渲染了（服务端可查，不靠人眼）
+        try {
+          fetch(BASE + '/shown', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, title: item.title, workspace: item.workspace, durationMs, at, channel: 'toast' }),
+          }).catch(() => {})
+        } catch {
+          /* 回执失败不影响通知 */
+        }
       }, [])
 
       // 主路径：订阅宿主事件，自己在浏览器里算 running→idle
       useEffect(() => {
+        // 权限申请需要用户手势：挂一次性监听
+        const ask = () => ensurePermission()
+        window.addEventListener('pointerdown', ask, { once: true })
+        window.addEventListener('keydown', ask, { once: true })
+
         let dispose
         try {
           const ctxRemote = window.__DSH_DONE_TOAST_REMOTE__

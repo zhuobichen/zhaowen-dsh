@@ -10,3 +10,8 @@
         keep: 50
         # 通知里"最后一句"截断长度
         textChars: 120
+        # 浏览器外通道（可选）：完成时 POST 一次。接 qchat-cli / 邮件网关 / 任意 webhook 都行。
+        # 例：url: 'http://127.0.0.1:3000/send_private_msg'（需要自己包一层）或自建转发脚本
+        webhook:
+          url: ''
+          headers: {}

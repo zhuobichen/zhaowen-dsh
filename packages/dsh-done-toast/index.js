@@ -26,7 +26,14 @@ const ROUTE = '/dsh-done-toast'
 // minRunMs 默认 0 = **不设门槛**：跑完就通知。
 // 之前默认 8 秒是想"别为问一句答一句打扰"，但那等于把短任务的通知全吞了，
 // 用户要的是"每次跑完都告诉我"，所以门槛默认关；需要静音短任务时再调大。
-const DEFAULTS = { minRunMs: 0, keep: 50, textChars: 120 }
+const DEFAULTS = {
+  minRunMs: 0,
+  keep: 50,
+  textChars: 120,
+  // 浏览器外通道：填了 url 就在完成时 POST 一次（可接 qchat-cli 的 say、邮件网关、任意 webhook）。
+  // 默认空 = 不启用。超时 5 秒，失败只记日志，不重试、不阻塞。
+  webhook: { url: '', headers: {} },
+}
 
 const serviceOf = (ctx, key) => {
   try {
@@ -51,6 +58,9 @@ export function apply(ctx, config = {}) {
   const running = new Map()
   // 客户端上报"我走的是哪条路"：event = 订阅 remote.$on；poll = 降级轮询
   let lastMode = { mode: '', at: 0, reason: '' }
+  // 回执："卡片真的画出来了"。用来验证 宿主事件 → 浏览器 → 渲染 整条链路，
+  // 不靠人眼确认（轮询/事件的差异也在这里暴露）。
+  const shown = []
   let seq = 0
 
   /** 会话标题：先问 sessionTitle，再折 session/title 事件。 */
@@ -127,12 +137,41 @@ export function apply(ctx, config = {}) {
     return { workspace: (exact ?? under[0])?.title ?? baseName(cwd), cwd: String(cwd || '') }
   }
 
+  const webhookOf = settings.webhook !== null && typeof settings.webhook === 'object' ? settings.webhook : { url: '' }
+
+  /** 浏览器外通道：完成时打一次 webhook。失败只记，不影响页面通知。 */
+  const fireWebhook = (record) => {
+    const url = typeof webhookOf.url === 'string' ? webhookOf.url.trim() : ''
+    if (url === '') return
+    const body = JSON.stringify({
+      kind: 'session-done',
+      workspace: record.workspace,
+      title: record.title,
+      sessionId: record.sessionId,
+      durationMs: record.durationMs,
+      text: record.text,
+      at: record.at,
+    })
+    ;(async () => {
+      try {
+        const headers = { 'content-type': 'application/json', ...(webhookOf.headers ?? {}) }
+        const res = await fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000) })
+        if (!res.ok) lastWebhookError = 'HTTP ' + res.status
+      } catch (failure) {
+        lastWebhookError = messageOf(failure).slice(0, 120)
+      }
+    })()
+  }
+
+  let lastWebhookError = ''
+
   const pushEvent = (event) => {
     seq += 1
     const record = { id: 'done-' + seq, ...event }
     events.unshift(record)
     const keep = Math.max(5, Number(settings.keep) || 50)
     while (events.length > keep) events.pop()
+    fireWebhook(record)
     return record
   }
 
@@ -216,6 +255,29 @@ export function apply(ctx, config = {}) {
               return
             }
 
+            if (pathname === '/shown' && method === 'POST') {
+              let body = {}
+              try {
+                const raw = await new Promise((resolve) => {
+                  const chunks = []
+                  req.on('data', (chunk) => chunks.push(chunk))
+                  req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+                })
+                body = raw === '' ? {} : JSON.parse(raw)
+              } catch {
+                body = {}
+              }
+              shown.unshift({ at: Date.now(), ...body })
+              while (shown.length > 20) shown.pop()
+              json(200, { ok: true })
+              return
+            }
+
+            if (pathname === '/shown' && method === 'GET') {
+              json(200, { ok: true, count: shown.length, items: shown, clientMode: lastMode })
+              return
+            }
+
             if (pathname === '/list' && method === 'GET') {
               const url = new URL(String(req.url ?? '/'), 'http://localhost')
               const since = Number(url.searchParams.get('since') ?? '0') || 0
@@ -227,6 +289,7 @@ export function apply(ctx, config = {}) {
                 total: events.length,
                 running: running.size,
                 clientMode: lastMode,
+                webhook: { enabled: (webhookOf.url ?? '') !== '', lastError: lastWebhookError },
               })
               return
             }
