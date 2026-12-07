@@ -42,22 +42,33 @@ const check = (label, cond, extra = '') => {
   if (!cond) console.log('FAIL:', label, extra)
 }
 
-function makeEnv() {
+function makeEnv(initialTools = TOOLS) {
   const registered = []
   const restricts = []
   const handlers = new Map()
   const commands = []
   const prompts = []
+  const liveAgents = []
   const state = { approval: undefined, calls: 0 }
+  let current = [...initialTools]
   const registry = {
-    schemas: () => TOOLS.map((name) => ({ name, description: '', parameters: {} })),
+    schemas: () => current.map((name) => ({ name, description: '', parameters: {} })),
     register: (def) => { registered.push(def); return () => {} },
     restrict: (opts) => { restricts.push({ allow: opts?.allow, deny: opts?.deny }); return () => {} },
+  }
+  /** 模拟 MCP client 异步注册上来一批工具，并发出 tools/change。 */
+  const addTools = (names) => {
+    current = [...current, ...names]
+    handlers.get('tools/change')?.()
   }
   const ctx = {
     tools: registry,
     logger: { warn: () => {}, info: () => {} },
-    get: (name) => (name === 'approval' ? state.approval : undefined),
+    get: (name) => {
+      if (name === 'approval') return state.approval
+      if (name === 'agents') return { list: () => [...liveAgents] }
+      return undefined
+    },
     on: (event, fn) => { handlers.set(event, fn); return () => {} },
     effect: (fn) => { fn(); return () => {} },
     inject: (_s, fn) => fn({
@@ -65,12 +76,26 @@ function makeEnv() {
       systemPrompt: { context: (section) => { prompts.push(section); return () => {} } },
     }),
   }
-  const makeAgent = (id, title) => ({
-    id,
-    session: { id, events: [], snapshotEvents: () => [{ type: 'session/title', data: { title } }] },
-    ctx: { tools: registry },
-  })
-  return { ctx, registry, registered, restricts, handlers, commands, state, makeAgent, prompts }
+  // 会话标题的读取契约（2026-12-06 性能改造后）：
+  //   computeTitle 先按 seq 回看末尾 TITLE_LOOKBACK 条 eventAt，命中就返回；
+  //   只在找不到时才问 sessionTitle 服务。不再回退 snapshotEvents()。
+  // 所以假 session 必须暴露 seq + eventAt，否则测的是已经不存在的旧路径
+  // （之前这里只给 snapshotEvents，导致「规则命中」用例假失败）。
+  const makeAgent = (id, title) => {
+    const events = [{ type: 'session/title', data: { title } }]
+    return {
+      id,
+      session: {
+        id,
+        events,
+        seq: events.length,
+        eventAt: (seq) => events[seq],
+        snapshotEvents: () => events,
+      },
+      ctx: { tools: registry },
+    }
+  }
+  return { ctx, registry, registered, restricts, handlers, commands, state, makeAgent, prompts, liveAgents, addTools }
 }
 
 // ── 场景 A：默认 approval:false ──
@@ -176,6 +201,34 @@ function makeEnv() {
   check('审批通过后注入成功', r.ok === true, JSON.stringify(r))
   check('通过后 aram 不再被 deny', visible(env.restricts.at(-1), 'mcp__aram-mayhem__get_my_trend'))
   check('审批被调用', env.state.calls >= 2, String(env.state.calls))
+}
+
+// ── 场景 C：MCP 工具晚于 agent/created 注册（2026-12-07 回归）──
+//
+// 现场：DSH 里 MCP client 是异步注册工具的，往往晚于 agent/created。
+// 那一刻目录里还没有这些工具，sync() 判 blocked.size === 0 直接 release，
+// agent 因此不在 applied 里；等 251 个工具真注册上来时，tools/change 只遍历
+// applied.keys()，没人重算 → 工具整批漏进目录（实测 162 → 413）。
+{
+  const env = makeEnv(['ops_bash', 'read', 'write'])
+  apply(env.ctx, { special: ['late-mcp'] })
+  const agent = env.makeAgent('c-late', '普通会话')
+  env.liveAgents.push(agent)
+  env.handlers.get('agent/created')({ agent })
+
+  check('晚注册：目录里还没有它的工具时不施加限制', env.restricts.length === 0, JSON.stringify(env.restricts))
+
+  // MCP client 异步注册上来
+  env.addTools(['mcp__late-mcp__do_thing', 'mcp__late-mcp__do_other'])
+  // tools/change 走 queueMicrotask，等一个 tick 让它跑完
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  const last = env.restricts.at(-1)
+  check('晚注册：tools/change 后补算并施加限制', last !== undefined, 'restricts 仍为空——又漏网了')
+  check('晚注册：后注册的工具被 deny', last !== undefined && !visible(last, 'mcp__late-mcp__do_thing'),
+    JSON.stringify(last))
+  check('晚注册：原生工具不受影响', last !== undefined && visible(last, 'ops_bash'), JSON.stringify(last))
+  check('晚注册：没有误用 allow 白名单', last?.allow === undefined, JSON.stringify(last))
 }
 
 const failed = results.filter(([, ok]) => !ok)

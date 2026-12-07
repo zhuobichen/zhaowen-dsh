@@ -800,7 +800,31 @@ export function apply(ctx, rawConfig) {
     toolsChangeQueued = true
     queueMicrotask(() => {
       toolsChangeQueued = false
-      for (const agent of [...applied.keys()]) {
+      // ⚠ 不能只遍历 applied.keys()：那只有「已经带上限制」的 agent。
+      // MCP client 是**异步**注册工具的，往往晚于 agent/created —— 那时
+      // sync() 因为 blocked.size === 0 直接 release 了，agent 不在 applied 里，
+      // 等它的 251 个工具真注册上来时，这里就没人重算，工具整批漏进目录。
+      // 实测（2026-12-07）：tencent-docs 的 251 个工具就是这样漏进去的，
+      // 会话从 162 个工具顶到 413 个。
+      // 所以这里取「agents 服务的全量」与「applied 里的」并集。
+      const targets = []
+      const seen = new Set()
+      const all = ctx.get('agents')
+      if (all !== undefined) {
+        try {
+          for (const item of all.list()) {
+            if (seen.has(item)) continue
+            seen.add(item)
+            targets.push(item)
+          }
+        } catch { /* 列表接口不可用时只算 applied */ }
+      }
+      for (const item of applied.keys()) {
+        if (seen.has(item)) continue
+        seen.add(item)
+        targets.push(item)
+      }
+      for (const agent of targets) {
         try { sync(agent) } catch { /* 单个 agent 失败不影响其他 */ }
       }
     })
