@@ -24,4 +24,12 @@
           enabled: true
           initialDelayMs: 1000
           maxDelayMs: 30000
-          maxAttempts: 20
+          # 2026-12-07 修复：原来是 maxAttempts: 20，退避 1+2+4+8+16s 后每 30s 一次，
+          #   **8 分钟**就把预算耗尽，然后 reason=gave-up 永久放弃并 unregister 工具。
+          #   实测现场：DSH 于 12-03 20:14 启动（Zotero 未开）→ 20:22 放弃；
+          #   12-07 14:47 打开 Zotero，端口 23120 正常、29 个工具可列出，
+          #   但会话里 `mcp-client(zotero): server is disconnected`，直到重启 Host 才恢复。
+          #   这正是「有时识别不到」的根因：取决于启动顺序，而不是运气。
+          #   桌面端本来就随时开关，任何有限预算都会撞上，所以改成实际意义的无限重试：
+          #   1,000,000 × 30s ≈ 347 天。delay 封顶 30s，所以打开 Zotero 后最多等半分钟。
+          maxAttempts: 1000000
