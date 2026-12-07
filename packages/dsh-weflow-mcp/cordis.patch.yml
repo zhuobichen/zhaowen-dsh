@@ -4,8 +4,24 @@
       config:
         serverName: weflow
         transport: stdio
-        command: 'D:\Node_js\node.exe'
+        # 2026-12-07 修复：原配置的 command 与 args 都是另一台机器的路径
+        #   command: D:\Node_js\node.exe                          → 本机不存在
+        #   args:    D:\github_project\ZhaoWen_GitHub维护\weflow-cli\... → 本机不存在
+        #   于是永远 spawn 失败，client 重试约 3.5 分钟后 give-up，
+        #   会话里只剩 `mcp-client(weflow): server is disconnected`。
+        # 本机实际位置：
+        #   node   → C:\Program Files\nodejs\node.exe（v25.2.0）
+        #   项目根  → E:\CodeProject\weflow-cli（dist\mcp-server\index.js 已构建）
+        # cwd 必须是项目根：server 按相对路径找配置与数据。
+        command: 'C:\Program Files\nodejs\node.exe'
         args:
-          - 'D:\github_project\ZhaoWen_GitHub维护\weflow-cli\dist\mcp-server\index.js'
-        cwd: 'D:\github_project\ZhaoWen_GitHub维护\weflow-cli'
+          - 'E:\CodeProject\weflow-cli\dist\mcp-server\index.js'
+        cwd: 'E:\CodeProject\weflow-cli'
         failOnStartupError: false
+        # 这是读本机微信数据的本地服务：微信没开/库被锁时会连不上，
+        # 属于「随时会回来」那一类，所以重试预算按无限给（同 zotero）。
+        reconnect:
+          enabled: true
+          initialDelayMs: 1000
+          maxDelayMs: 30000
+          maxAttempts: 1000000
