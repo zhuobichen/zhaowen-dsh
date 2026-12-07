@@ -19,6 +19,8 @@
 客户端：**只发系统级通知**（浏览器 Notification → Windows 通知中心）
   条件：页面 visibilityState=hidden 或 hasFocus()=false（你看不到页面时才提醒）
   内容：标题 `工作区 · 会话`，正文 `最后一句（跑了 42 秒）`
+  **不自动消失**（`requireInteraction: true`）：停在屏幕上，直到你点它或手动关闭；
+  同一会话连续完成用同一个 tag，只替换不堆积
   点击 → 窗口前置 + uiWorkspace.openSession 跳过去
 ```
 
@@ -53,6 +55,7 @@ curl 'http://127.0.0.1:3080/dsh-done-toast/list?since=0'
 
 - **要求 DSH 页面还活着**：系统通知由浏览器发出，关掉标签页/浏览器就没有了。
   要覆盖"关掉浏览器"的情形，只能配 `webhook.url` 推到外部（QQ、邮件、任意网关）。
+- **Windows 的专注助手/勿扰会拦掉通知**：那是系统设置，插件管不了；要求"一定能看到"就去系统通知设置里把 DSH 加白。
 - **需要一次授权**：浏览器的通知权限必须由用户手势触发。首次在页面上点击/按键时申请，
   状态会回报到 `/shown`（`kind: permission`）与 `/mode`，`denied` 时不会有任何通知。
 - 不区分"任务成功/失败"：只看 running → idle。失败的那次会话同样会弹，结论要进会话里看。

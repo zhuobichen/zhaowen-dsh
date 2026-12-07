@@ -125,7 +125,15 @@ window.__ModuleLoader__.load({
         try {
           const title = (info.workspace ? info.workspace + ' · ' : '') + (info.title || String(sessionId).slice(0, 8))
           const body = (info.text || '跑完了') + '（' + fmtDuration(durationMs) + '）'
-          const note = new Notification(title, { body, tag: sessionId, silent: false })
+          // requireInteraction：**不自动消失**，停在屏幕上直到用户点它或手动关掉。
+          // 默认行为是 Windows 自己 5 秒收起——人一转身就错过了，等于没通知。
+          // tag 用 sessionId：同一条会话连续跑完只替换上一条，不堆积。
+          const note = new Notification(title, {
+            body,
+            tag: sessionId,
+            silent: false,
+            requireInteraction: true,
+          })
           note.onclick = () => {
             try {
               window.focus()
@@ -133,7 +141,11 @@ window.__ModuleLoader__.load({
               /* 聚焦失败不影响跳转 */
             }
             openSession(sessionId)
-            note.close()
+            try {
+              note.close()
+            } catch {
+              /* 已经关掉就算了 */
+            }
           }
           report({ kind: 'shown', channel: 'system', sessionId, title, workspace: info.workspace ?? '', durationMs, at })
         } catch (failure) {
