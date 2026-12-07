@@ -5,6 +5,14 @@
 # so UV_CACHE_DIR / npm_config_cache point into the workspace instead.
 - insert:
     # 1) Tencent Docs — hosted HTTP endpoint, no local process.
+    #
+    # 2026-12-07：默认停用。它一次 tools/list 下发 251 个工具、317,352 字符 schema
+    #   ≈ 114,262 token，占一个会话首请求（实测 146,219）的 78.1%，而 2026-12 起
+    #   原生工具只剩约 95 个，它的占比反而被推高。
+    #   替代：packages/dsh-tencent-docs-index（3 个工具 ≈ 300 token，251 个工具经
+    #   tdocs_call 全部可达）。要密集连调 slide/smartsheet 细节时，再把本行
+    #   `disabled: true` 去掉（或挂进某个 agent 预设），只让那个会话付这笔钱。
+    #   背景数据：zhaowen-agent/context-engineering/02-case-tencent-docs.md
     - id: tencent-docs-mcp
       name: '@deepseek-ai/dsh-mcp-client'
       config:
@@ -14,7 +22,9 @@
         headers:
           Authorization: !!js process.env.TENCENT_DOCS_TOKEN
         failOnStartupError: false
+      disabled: true
       # 2026-11-19：TENCENT_DOCS_TOKEN 已配好（端点 initialize 实测 HTTP 200）→ 启用。
+      # 2026-12-07：为上下文成本停用（见上方说明）。
 
     # 2) Tencent Cloud CVM — cloud servers: list, start/stop, describe.
     - id: tencent-cvm-mcp
