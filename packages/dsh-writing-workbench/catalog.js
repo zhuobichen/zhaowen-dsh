@@ -589,12 +589,113 @@ const ESSAY_PROSE = [
   },
 ]
 
+// 社区整理（GitHub 真实仓库，2026-12 拉取；与上面按网页文章整理的条目区分）
+const ESSAYPROSE_COMMUNITY = [
+  {
+    id: 'w-gp-five-levels', name: '好文字五重境界：声音 / 层次 / 细节 / 呼吸 / 活性',
+    oneLine: '社区整理的一套「文字质量标尺」——散文随笔都适用，改稿时逐项过',
+    source: 'TunoC2C/workbuddy-skill-official · open-novel-writing/references/writing_principles.md',
+    tags: ['文字质量', '自检', '散文', '随笔'], kind: 'text',
+    bullets: [
+      '声音：叙事者要有立场，不是摄像头。❌「他走进房间，看到桌子上有一封信」→ ✅「他推开门，桌子上那封信已经在了——有人来过」',
+      '层次：情绪要混着别的、有起伏。不要全程紧张，也不要全程平淡（紧张 → 短暂喘息 → 更紧张）',
+      '细节：抽象心理必须外化成动作/表情/环境。❌「她很伤心」→ ✅「她的手指绞着衣角，指节发白」',
+      '呼吸：长短句交替。紧张时短句加速（「他冲出门外。街道空旷，只有风声。」），舒缓时长句放慢',
+      '活性：动词有力，删不必要的「的」。❌「他是一个善良的人」→ ✅「他把自己的干粮分给了旁边的孩子」；❌「天空是阴沉的」→ ✅「云压得很低」',
+      '还有两条硬规则：禁止「感悟式结尾」（「他明白了……」像总结中心思想）与「感叹式结尾」（强行煽情）',
+      '用法：初稿写完按五层逐项过一遍，哪层最薄就补哪层，不要五项一起改',
+    ],
+    howto: '任何一篇散文/随笔/小说的改稿标尺；也是判断「这段为什么平」的诊断表。',
+    sources: [
+      { label: 'workbuddy-skill-official（writing_principles.md）', url: 'https://github.com/TunoC2C/workbuddy-skill-official/blob/main/plugins/open-novel-writing/skills/open-novel-writing/references/writing_principles.md' },
+    ],
+    origin: 'referenced',
+  },
+  {
+    id: 'w-gp-natural-prose', name: '自然中文叙事：四个「像 AI」的可定位症状',
+    oneLine: '把「读起来像 AI」拆成可修改的具体问题：过度解释、视角漂移、装饰性细节、段落节奏单一',
+    source: 'zxfsadly/chinese-writing-skills · skills/natural-chinese-prose（149★，2026-12 仍在更新）',
+    tags: ['去模板', '叙事', '散文', '诊断'], kind: 'text',
+    bullets: [
+      '症状一「过度解释」：把读者能自己推出来的因果又讲一遍——删掉不影响理解的解释句',
+      '症状二「视角漂移」：突然写到当前视角人物不可能知道的事（别人心里想什么）——只保留他能看见听见的',
+      '症状三「装饰性细节」：细节不承担人物/节奏/氛围/伏笔作用，只是「好看」——删或换成有功能的',
+      '症状四「段落节奏单一」：连续多段等长、同速推进——打断，制造长短与快慢',
+      '编辑边界（很重要）：不把短段、高频词、长句、漂亮意象单独判为错误；不用错字/乱码/病句制造「自然感」',
+      '只改文风时：不改剧情结果、关系阶段、数字和人物已知信息；确需改事实要单独说明',
+      '带统计脚本：`python scripts/audit_prose_patterns.py 原稿.txt 改稿.txt --json`（只报告模式，不当合格线）',
+    ],
+    howto: '写完读着「顺但假」时用它诊断；改稿前先冻结「正常区域」，只动有证据的病处。',
+    sources: [
+      { label: 'chinese-writing-skills（149★）', url: 'https://github.com/zxfsadly/chinese-writing-skills' },
+    ],
+    origin: 'referenced',
+  },
+  {
+    id: 'w-gp-concise', name: '中文删冗：删除测试 + 具体性测试',
+    oneLine: '每句话删掉会不会损失信息？空泛表达对应哪个事实？两个测试就能砍掉大半废话',
+    source: 'zxfsadly/chinese-writing-skills · skills/concise-chinese-writing',
+    tags: ['删冗', '具体化', '改稿'], kind: 'text',
+    bullets: [
+      '删除测试：删掉这句，是否损害事实、证据、逻辑、语气、节奏或必要上下文？没损害就删',
+      '具体性测试：这个空泛表达对应哪个事实/动作/机制/后果？写清已有依据，不编造数字和事例',
+      '重点删四类：重复结论、自我赞美、空洞开场、无依据的程度词（「非常」「极其」无参照时都是空话）',
+      '别删过头：引用原意、术语定义、限制条件、必要提示，以及承担人物/节奏/氛围/反讽/伏笔的细节都要留',
+      '不列绝对禁用词、不用同义替换隐藏空话、不把简洁等同于短句——删完要连读，补回必要的虚词与停顿',
+      '散文特别适用：抒情段落最容易堆「无依据的程度词」，用这两个测试逐句过',
+    ],
+    howto: '散文/随笔初稿的机械删冗；也用来判断「这段话到底有没有信息」。',
+    sources: [
+      { label: 'chinese-writing-skills · concise-chinese-writing', url: 'https://github.com/zxfsadly/chinese-writing-skills/tree/main/skills/concise-chinese-writing' },
+    ],
+    origin: 'referenced',
+  },
+  {
+    id: 'w-gp-four-hearts', name: '中文写作四心法：清晰 / 克制 / 真实 / 精炼',
+    oneLine: '四句心法 + 四步机械审校（结构层/句法层/词汇层/节奏层），拒绝公关腔与翻译腔',
+    source: 'miantiao-me/skills · chinese-writing/SKILL.md',
+    tags: ['心法', '审校', 'AI 反模式'], kind: 'text',
+    bullets: [
+      '清晰：让纯动词承担核心动作，消灭动词名词化（「进行……的探讨」→「探讨」）',
+      '克制：事实先行，克制修辞；不用夸大象征意义的形容词与空洞口号',
+      '真实：像人一样说话，长短句交错，给具体细节、观点与态度，允许可控的个人视角',
+      '精炼：剔除不承载信息的过渡词、元话语与碎屑填充词，直奔主题',
+      '四步机械审校：① 结构层——检查是否有 15%–30% 的段落可删或移位 ② 句法层——还原被名词化的动词、消灭无谓被动 ③ 词汇层——清扫「此外/至关重要/值得注意的是」等高频 AI 词 ④ 节奏层——打断连续三句等长或对称排比',
+      '两条铁律（做审校时）：绝不把文章改成四平八稳的杂志大标题；拒绝廉价称赞，直击逻辑断层',
+    ],
+    howto: '写完做最后一遍审校；也适合判断一段文字「为什么读着累」。',
+    sources: [
+      { label: 'miantiao-me/skills · chinese-writing', url: 'https://github.com/miantiao-me/skills/blob/HEAD/chinese-writing/SKILL.md' },
+    ],
+    origin: 'referenced',
+  },
+  {
+    id: 'w-gp-deai-index', name: '去 AI 味 21 个 skill 索引（含叙事专用）',
+    oneLine: '按「你在写什么」选工具：中文人文/叙事散文有专门的一档，别乱套学术 humanizer',
+    source: 'liranmao/awesome-de-ai-writing（109★，每周刷新 star）',
+    tags: ['去 AI 味', '索引', '选型'], kind: 'text',
+    bullets: [
+      '中文人文论文/散文：先「说人话」（保留引用与参考文献不动），再 Humanizer-zh 做整篇；想保住自己声音加 writing-dna-skill',
+      '小说与叙事：用 **sepia**——它先修叙事架构（段落模板、论证顺序、叙事建筑）再改词句，不是从词汇层硬磨',
+      '通用润色：human-writing（中文）/ humanizer（英文，75.4k★）；stop-slop 最严（禁被动、禁副词），说人话最保守',
+      '结构层玩家：anti-defensive-writing（改叙事策略而非 AI 标记）、academic-humanizer（核对论断与证据是否匹配）',
+      '一个诚实的提醒（原文自己也说）：这些工具改的是「措辞/结构」，不改变 GPTZero/Turnitin 这类检测器的判断——别指望靠它过检测',
+      '用前四问：知道自己要什么 / 有写作样本就给 / 事后逐条核对数字与引用 / 按刊物要求披露 AI 使用',
+    ],
+    howto: '要系统去 AI 味时先看这张索引，按体裁选工具，别拿学术工具去改散文。',
+    sources: [
+      { label: 'awesome-de-ai-writing（109★）', url: 'https://github.com/liranmao/awesome-de-ai-writing' },
+    ],
+    origin: 'referenced',
+  },
+]
+
 export const PAGES = [
   { id: 'novel', name: '小说', hint: '网文/长篇/结构/去 AI 味', entries: NOVEL },
   { id: 'news', name: '新闻', hint: '倒金字塔/聚合/深度调查', entries: NEWS },
   { id: 'wechat', name: '公众号', hint: '个人风格/长文/商业技术', entries: WECHAT },
   { id: 'poetry', name: '古诗', hint: '古典诗词格律与检索', entries: POETRY },
-  { id: 'essayprose', name: '随笔·散文', hint: '先分清：散文借景抒情（虚写）/ 随笔叙事言理（实写）；再各学写法', entries: ESSAY_PROSE },
+  { id: 'essayprose', name: '随笔·散文', hint: '先分清：散文借景抒情（虚写）/ 随笔叙事言理（实写）；再各学写法 + 5 条社区整理', entries: [...ESSAY_PROSE, ...ESSAYPROSE_COMMUNITY] },
   { id: 'techblog', name: '技术博客', hint: '怎么写技术博客文：文章结构/开头钩子/代码讲解/审稿发布', entries: TECHBLOG },
   { id: 'craft', name: '通用技法', hint: '去 AI 味/科学写作/ABT 叙事', entries: CRAFT },
 ]

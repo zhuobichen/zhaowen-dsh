@@ -73,14 +73,14 @@ export function apply(ctx) {
   ctx.tools.register(defineTool({
     name: 'writing_style',
     description:
-      '写作工作台的数据通道：**用户本机的写作资料库，按题材分标签页**——小说 / 新闻 / 公众号 / 古诗 / 通用技法。\n' +
+      '写作工作台的数据通道：**用户本机的写作资料库，按题材分标签页**——小说 / 新闻 / 公众号 / 古诗 / 随笔·散文 / 技术博客 / 通用技法。\n' +
       'op=list 列全部题材与条目；op=page {id} 看某题材；op=get {id} 取完整规格；op=search {id:关键词} 按名称/标签/出处搜。\n' +
       '写：add / update / remove / pin / unpin / hide / unhide / reorder；运维：stats / export / import。\n' +
-      '用户说「用那个网文 skill」「按倒金字塔写」「看工作台里古诗那条」时先 list/search 找 id 再 get。',
+      '用户说「用那个网文 skill」「按倒金字塔写」「散文和随笔怎么写」「看工作台里古诗那条」时先 list/search 找 id 再 get。',
     parameters: {
       op: { type: 'string', required: true, description: 'list | page | get | search | add | update | remove | pin | unpin | hide | unhide | reorder | stats | export | import' },
       id: { type: 'string', description: '条目 id / 题材 id / 关键词' },
-      page: { type: 'string', description: 'op=add 时所属题材（novel/news/wechat/poetry/craft）' },
+      page: { type: 'string', description: 'op=add 时所属题材（novel/news/wechat/poetry/essayprose/techblog/craft）' },
       name: { type: 'string', description: 'op=add 必填：名称' },
       oneLine: { type: 'string', description: 'op=add 必填：一句话' },
       source: { type: 'string', description: '出处' },
