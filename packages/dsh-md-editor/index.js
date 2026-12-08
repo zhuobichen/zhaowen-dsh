@@ -54,7 +54,6 @@ const ROUTE_HISTORY = '/dsh-md-editor/api/history';
 const ROUTE_RESTORE = '/dsh-md-editor/api/restore';
 const ROUTE_FILES = '/dsh-md-editor/api/files';
 const ROUTE_LIST = '/dsh-md-editor/api/list';
-const ROUTE_SESSIONS = '/dsh-md-editor/api/sessions';
 /** Request body cap for one save; generous for prose, bounded for memory. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 /** Files larger than this are refused for editing (the preview still reads them). */
@@ -321,30 +320,6 @@ export function apply(ctx) {
       }
     },
   }), 'md-editor: files route');
-
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: ROUTE_SESSIONS,
-    handler: async (req, res) => {
-      if (rejectUnauthorized(req, res)) return;
-      if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'GET required' }); return; }
-      try {
-        const store = ctx.get('sessions');
-        const live = typeof store?.list === 'function' ? store.list() : [];
-        // A cold session still owns history rows but has no live workspace here;
-        // the dock only browses sessions whose cwd is resolvable now.
-        const rows = live
-          .map(session => ({
-            id: session.id,
-            cwd: session.header?.cwd ?? null,
-          }))
-          .sort((left, right) => String(left.cwd ?? '').localeCompare(String(right.cwd ?? '')));
-        sendJson(res, 200, { ok: true, sessions: rows });
-      } catch (error) {
-        sendJson(res, 200, { ok: false, code: errorCode(error), error: errorMessage(error) });
-      }
-    },
-  }), 'md-editor: sessions route');
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

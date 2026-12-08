@@ -297,24 +297,6 @@ test('host: list route returns subdirectories plus editable files only', async (
   assert.equal(data.entries[2].type, 'file');
 });
 
-test('host: sessions route lists live sessions with their workspace', async () => {
-  const { apply } = await loadHost();
-  const { ctx, routes } = makeHostCtx({});
-  const originalGet = ctx.get.bind(ctx);
-  ctx.get = (name) => name === 'sessions'
-    ? { list: () => [{ id: 'sess-B', header: { cwd: 'D:\\b' } }, { id: 'sess-A', header: { cwd: 'D:\\a' } }] }
-    : originalGet(name);
-  apply(ctx);
-  const res = fakeRes();
-  await routes.get('/dsh-md-editor/api/sessions').handler(fakeReq({ url: '/dsh-md-editor/api/sessions' }), res);
-  const data = res.json();
-  assert.equal(data.ok, true);
-  assert.deepEqual(data.sessions, [
-    { id: 'sess-A', cwd: 'D:\\a' },
-    { id: 'sess-B', cwd: 'D:\\b' },
-  ]);
-});
-
 test('host: read-only sandbox denial surfaces as an error, not a write', async () => {
   const { apply } = await loadHost();
   const { ctx, routes, writes } = makeHostCtx({ 'a.md': { text: 'x', version: 'v1' } });
@@ -365,7 +347,7 @@ test('client: module id equals package name and declares slots/locale inject', a
   assert.equal(typeof exports.apply, 'function');
 });
 
-test('client: apply registers the preview actions seat and the dock toggle', async () => {
+test('client: apply registers the preview actions seat and the frame-wide dock', async () => {
   const { exports } = await loadClient();
   const registered = [];
   const seats = [];
@@ -378,12 +360,14 @@ test('client: apply registers the preview actions seat and the dock toggle', asy
     },
   };
   exports.apply(ctx);
-  assert.deepEqual(seats, ['sidebar.right.tab.document.actions', 'sidebar.footer.action']);
+  assert.deepEqual(seats, ['sidebar.right.tab.document.actions', 'sidebar.footer.action', 'shell.overlay']);
   const byId = Object.fromEntries(registered.map(row => [row.options.id, row]));
   assert.equal(byId['md-editor'].options.locale, 'mdEditor');
   assert.equal(typeof byId['md-editor'].component, 'function');
-  // The dock's toggle lives in the root-scope foot, so it outlives any one session.
+  // Toggle in the root-scope foot, window in the frame-wide overlay: both
+  // outlive any one session, which is the point of the cross-session dock.
   assert.equal(typeof byId['md-editor-dock'].component, 'function');
+  assert.equal(registered.filter(row => row.options.id === 'md-editor-dock').length, 2);
 });
 
 test('client: every React hook it calls is destructured from the module table', async () => {
