@@ -4,16 +4,25 @@
 
 ## 为什么 DSH 自己做不到
 
-工作区归属不是一张可改的登记表，而是**由会话存储头里的 `cwd` 派生**：
+工作区归属不是一张可改的登记表，而是由**三件事同时成立**决定的，任意一件不满足，会话就会「消失」：
 
-```
-侧栏分组 = workspace.json 的 sessionIds
-         ∩ 该会话 header.cwd == 工作区路径（启动时建立的索引）
-         − 已归档
-```
+| # | 事实 | 位置 | 不满足的后果 |
+|---|---|---|---|
+| ① | `header.cwd` 指向目标目录 | 会话日志**第一帧** | 旧工作区过滤掉它 |
+| ② | 会话目录在 `projectKey(cwd)` 对应的 bucket 里 | `sessions/--<slug>--/<id>/` | 持久层判定 **corrupt session log**，整个会话读不出来 |
+| ③ | id 在该工作区的 `sessionIds` 里 | `storages/workspace.json` | 目标工作区不显示它 |
 
-`Workspace.insertSessionBefore` 只能在**同一个工作区内部**调顺序，`attachSession` 会校验
-`header.cwd` 与工作区路径一致，不一致直接拒绝。所以迁移只能是**改写存储头的 cwd**。
+`Workspace.insertSessionBefore` 只能在**同一个工作区内部**调顺序；`attachSession` 会校验
+①且读的是启动时缓存的 header；`projectKey` 的目录规则由持久层在读取时反向校验②。
+所以迁移 = 改① + 搬② + 登记③，缺一不可。
+
+### 两个必须守住的格式约束
+
+- **首帧必须恰好是一行 header**（`assertIndependentHeaderFrame`）。把 969 条事件压成一帧，
+  日志会被判为 corrupt —— 会话从侧栏彻底消失。本插件只重写首帧，其余 531 帧原样透传。
+- **会话目录名由 `projectKey(cwd)` 决定**（非 ASCII 转 `~XXXX`，分隔符合并为 `-`）。
+  本插件按官方算法逐字节复刻，实测与实际 bucket 名一致。
+
 
 ## 用法
 

@@ -77,23 +77,40 @@ export function scanZstdFrames(buffer) {
 }
 
 /**
- * Decode every complete frame in file order.
+ * Decode every complete frame in file order, keeping each frame separate.
+ *
+ * The container is NOT just "concatenated frames": DSH requires the FIRST frame
+ * to be exactly one header line (`assertIndependentHeaderFrame`). Merging the
+ * log into a single frame therefore produces a log the reader rejects as
+ * corrupt — which makes the session vanish from the sidebar. Callers that
+ * rewrite a header must replace frame 0 only and leave the rest untouched.
+ *
  * @param {Buffer} buffer - the whole artifact.
- * @returns {Promise<Buffer>} concatenated plaintext (UTF-8 JSONL).
+ * @returns {{ plaintexts: Buffer[], slices: Buffer[], tornStart?: number }}
  */
-export async function decodeAllFrames(buffer) {
+export async function decodeFrames(buffer) {
   const { frames, tornStart } = scanZstdFrames(buffer);
   if (frames.length === 0) throw new Error('empty or header-less Zstandard session log');
-  const chunks = [];
+  const plaintexts = [];
+  const slices = [];
   for (const frame of frames) {
-    chunks.push(zstdDecompressSync(buffer.subarray(frame.start, frame.end)));
+    const slice = buffer.subarray(frame.start, frame.end);
+    slices.push(slice);
+    plaintexts.push(zstdDecompressSync(slice));
   }
-  if (tornStart !== undefined) {
-    // A torn tail is the writer's half-finished append; it is discarded by the
-    // rewrite either way, but the caller should know it was there.
-    return { text: Buffer.concat(chunks), tornStart };
-  }
-  return { text: Buffer.concat(chunks) };
+  return tornStart === undefined ? { plaintexts, slices } : { plaintexts, slices, tornStart };
+}
+
+/**
+ * Decode every complete frame in file order.
+ * @param {Buffer} buffer - the whole artifact.
+ * @returns {Promise<{text: Buffer, tornStart?: number}>} concatenated plaintext.
+ */
+export async function decodeAllFrames(buffer) {
+  const decoded = await decodeFrames(buffer);
+  return decoded.tornStart === undefined
+    ? { text: Buffer.concat(decoded.plaintexts) }
+    : { text: Buffer.concat(decoded.plaintexts), tornStart: decoded.tornStart };
 }
 
 /**

@@ -13,11 +13,11 @@
  * original file is backed up first, and every step is verified.
  */
 import {
-  existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, copyFileSync,
+  copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { decodeAllFrames, encodeFrame } from './zstd.js';
+import { decodeAllFrames, decodeFrames, encodeFrame } from './zstd.js';
 
 const HEADER_TYPE = 'session';
 
@@ -92,6 +92,54 @@ export function canonicalDir(path) {
 }
 
 /**
+ * Compare two filesystem paths, tolerating Windows case, separator spelling and
+ * 8.3-vs-long forms (a temp root can be spelled either way). Real paths win when
+ * both exist; otherwise fall back to a normalised string comparison.
+ */
+export function sameFsPath(left, right) {
+  const norm = (value) => String(value).replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+  if (norm(left) === norm(right)) return true;
+  try {
+    return norm(realpathSync(left)) === norm(realpathSync(right));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The project directory name DSH uses for a cwd — ported verbatim from
+ * `dsh-session-persistence-jsonl/src/format.ts#projectKey` (MIT, © DeepSeek).
+ *
+ * This matters: the persistence reader derives the expected artifact path from
+ * `header.cwd` and rejects the log as corrupt when the file is filed under a
+ * different project directory. A move therefore has to relocate the session
+ * directory as well as rewrite the header.
+ * @param {string} cwd - the session's project directory.
+ * @returns {string} the `--<slug>--` directory name.
+ */
+export function projectKey(cwd) {
+  if (cwd.length === 0) throw new Error('cannot encode an empty project path');
+  let readable = '';
+  let separatorRun = false;
+  for (let i = 0; i < cwd.length; i++) {
+    const code = cwd.charCodeAt(i);
+    const ch = String.fromCharCode(code);
+    if (ch === '/' || ch === '\\' || ch === ':') {
+      if (!separatorRun) readable += '-';
+      separatorRun = true;
+    } else if (ch !== '~' && /^[A-Za-z0-9._-]$/.test(ch)) {
+      readable += ch;
+      separatorRun = false;
+    } else {
+      readable += '~' + code.toString(16).toUpperCase().padStart(4, '0');
+      separatorRun = false;
+    }
+  }
+  const slug = readable.replace(/^-+/, '') || 'root';
+  return `--${slug.slice(0, 251)}--`;
+}
+
+/**
  * Inspect a planned move without writing anything.
  * @param {object} request - { sessionId, targetDir }.
  * @returns {Promise<object>} the plan, including every reason it cannot run.
@@ -111,29 +159,32 @@ export async function planMove({ sessionId, targetDir }) {
   const { text, tornStart } = await readArtifactText(artifact);
   const { header } = parseHeader(text);
   const current = header.cwd === undefined ? undefined : canonicalDir(header.cwd);
+  // A move has two halves that DSH cross-checks: the header cwd, and the
+  // session directory being filed under that cwd's project directory. A half
+  // move is invisible at best and "corrupt log" at worst, so both must hold
+  // before this counts as done.
+  const targetBucket = join(sessionsRoot(), projectKey(target));
+  // `artifact.dir` is the session's own directory; its PARENT is the project
+  // directory that must match the header cwd.
+  const dirInPlace = sameFsPath(dirname(artifact.dir), targetBucket);
 
-  if (current === target) {
+  if (current === target && dirInPlace) {
     return { ok: true, noop: true, artifact, header, from: header.cwd, to: target, text, tornStart };
   }
   return {
     ok: true,
     noop: false,
+    relocateOnly: current === target && !dirInPlace,
     artifact,
     header,
     from: header.cwd,
     to: target,
     text,
     tornStart,
-    // The rename target A → B is only safe when nothing else claims B.
-    targetOccupied: existsSync(join(sessionsRoot(), pathBucketOf(target), sessionId)),
+    targetBucket,
+    // The rename is only safe when nothing else claims the destination.
+    targetOccupied: existsSync(join(targetBucket, sessionId)),
   };
-}
-
-/** Bucket directory a workspace path maps to under `sessions/`. */
-function pathBucketOf(path) {
-  // Mirrors DSH's readable bucket naming closely enough for a collision probe;
-  // the authoritative check is the header rewrite followed by a restart.
-  return `--${String(path).replace(/[^A-Za-z0-9]/g, '-').slice(0, 32)}--`;
 }
 
 /**
@@ -146,24 +197,63 @@ export async function applyMove(plan) {
   if (plan.ok !== true) throw new Error(`refusing an invalid plan: ${(plan.problems ?? []).join('; ')}`);
   if (plan.noop === true) return { ok: true, noop: true, message: 'session already lives in that workspace' };
 
-  const { artifact, header, to, text } = plan;
-  const newline = text.indexOf('\n');
-  const body = newline === -1 ? '' : text.slice(newline + 1);
+  const { artifact, header, to } = plan;
   const nextHeader = { ...header, cwd: to };
-  const nextText = JSON.stringify(nextHeader) + (body === '' ? '\n' : '\n' + body);
+  const bytes = readFileSync(artifact.file);
 
   // 1. Back up the original artifact verbatim.
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backup = `${artifact.file}.bak-${stamp}`;
+  let backup = `${artifact.file}.bak-${stamp}`;
   copyFileSync(artifact.file, backup);
 
-  // 2. Replace the artifact atomically (temp file + rename in the same dir).
+  // 2. Re-encode ONLY the header frame; every later frame is copied through
+  //    untouched. The container's first frame must be exactly one header line —
+  //    merging the log into one frame makes DSH reject it as corrupt, which
+  //    silently removes the session from the sidebar.
+  let encoded;
+  if (artifact.compressed) {
+    const { plaintexts, slices } = await decodeFrames(bytes);
+    const firstFrame = plaintexts[0].toString('utf8');
+    const firstFrameIsHeaderLine = firstFrame.indexOf('\n') === firstFrame.length - 1 && firstFrame.length > 1;
+    if (!firstFrameIsHeaderLine) {
+      throw new Error(
+        'refusing to rewrite: the first frame is not exactly one header line, '
+        + 'so this artifact is already unreadable to DSH (restore a backup first)',
+      );
+    }
+    const headerFrame = encodeFrame(JSON.stringify(nextHeader) + '\n');
+    encoded = Buffer.concat([headerFrame, ...slices.slice(1)]);
+  } else {
+    const text = bytes.toString('utf8');
+    const newline = text.indexOf('\n');
+    const body = newline === -1 ? '' : text.slice(newline + 1);
+    encoded = Buffer.from(JSON.stringify(nextHeader) + '\n' + body, 'utf8');
+  }
+
+  // 3. Replace the artifact atomically (temp file + rename in the same dir).
   const staging = join(dirname(artifact.file), `.move-${process.pid}-${Date.now()}.tmp`);
-  const encoded = artifact.compressed ? encodeFrame(nextText) : Buffer.from(nextText, 'utf8');
   writeFileSync(staging, encoded);
   renameSync(staging, artifact.file);
 
-  // 3. Drop the projection cache: it may still hold the old cwd projection, and
+  // 4. Relocate the session directory into the project directory the new cwd
+  //    maps to. The reader derives the expected path from header.cwd and calls
+  //    a mismatch corruption, so this half is not optional.
+  const sessionDir = artifact.dir;
+  const targetBucket = join(sessionsRoot(), projectKey(to));
+  const targetDir = join(targetBucket, header.id);
+  let relocatedTo;
+  if (!sameFsPath(dirname(sessionDir), targetBucket)) {
+    if (existsSync(targetDir)) {
+      throw new Error(`refusing to relocate: ${targetDir} already exists (another session with this id?)`);
+    }
+    mkdirSync(targetBucket, { recursive: true });
+    renameSync(sessionDir, targetDir);
+    relocatedTo = targetDir;
+    // The backup travelled with the directory; report where it actually is.
+    backup = join(targetDir, basename(backup));
+  }
+
+  // 5. Drop the projection cache: it may still hold the old cwd projection, and
   //    DSH rebuilds it from the header on next open.
   const cache = join(projectionsDir(), `${header.id}.json`);
   let cacheDropped = false;
@@ -172,10 +262,16 @@ export async function applyMove(plan) {
     cacheDropped = true;
   }
 
-  // 4. Verify: read the artifact back and confirm the header carries the new cwd.
-  const reread = await readArtifactText(artifact);
+  // 6. Verify from wherever the artifact now lives, against the same invariants
+  //    DSH enforces: readable frames, a single-line first frame, new cwd, and a
+  //    project directory that matches that cwd.
+  const moved = findSessionArtifact(header.id);
+  if (moved === undefined) throw new Error('relocation lost the artifact; restore the backup');
+  const reread = await readArtifactText(moved);
   const verified = parseHeader(reread.text).header;
-  const ok = verified.cwd === to;
+  const structure = moved.compressed ? await assertFrameShape(moved.file) : { ok: true, frames: 0 };
+  const dirMatches = sameFsPath(dirname(moved.dir), join(sessionsRoot(), projectKey(verified.cwd ?? to)));
+  const ok = verified.cwd === to && structure.ok && dirMatches;
   return {
     ok,
     noop: false,
@@ -185,9 +281,37 @@ export async function applyMove(plan) {
     backup,
     cacheDropped,
     verifiedCwd: verified.cwd,
+    relocatedTo,
+    frames: structure.frames,
+    frameShapeOk: structure.ok,
+    dirMatches,
     artifactBytes: encoded.length,
     tornTailDiscarded: plan.tornStart !== undefined,
   };
+}
+
+/**
+ * Check the container against DSH's reader invariants.
+ * @param {string} file - artifact path.
+ * @returns {Promise<{ok:boolean, frames:number, problem?:string}>}
+ */
+export async function assertFrameShape(file) {
+  try {
+    const { plaintexts } = await decodeFrames(readFileSync(file));
+    const first = plaintexts[0].toString('utf8');
+    if (first.indexOf('\n') !== first.length - 1 || first.length <= 1) {
+      return { ok: false, frames: plaintexts.length, problem: 'first frame is not exactly one header line' };
+    }
+    for (const [index, chunk] of plaintexts.entries()) {
+      const text = chunk.toString('utf8');
+      if (text.length > 0 && !text.endsWith('\n')) {
+        return { ok: false, frames: plaintexts.length, problem: `frame ${index} does not end on a record boundary` };
+      }
+    }
+    return { ok: true, frames: plaintexts.length };
+  } catch (error) {
+    return { ok: false, frames: 0, problem: String(error?.message ?? error) };
+  }
 }
 
 /** Every session that currently resolves to one workspace path. */

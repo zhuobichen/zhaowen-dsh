@@ -22,7 +22,11 @@ before(async () => {
   move = await import(`${here}/move.js?t=${Date.now()}`);
 
   sessionId = 'sess-test-0001';
-  const dir = join(home, 'sessions', '--work-old--', sessionId);
+  mkdirSync(join(home, 'work-old'), { recursive: true });
+  mkdirSync(join(home, 'work-new'), { recursive: true });
+  // Mirror the real layout: the artifact lives under the project directory that
+  // its header cwd maps to, because the persistence reader cross-checks them.
+  const dir = join(home, 'sessions', move.projectKey(join(home, 'work-old')), sessionId);
   mkdirSync(dir, { recursive: true });
   const header = {
     type: 'session', version: 4, id: sessionId, createdAt: 1700000000000,
@@ -34,13 +38,10 @@ before(async () => {
     JSON.stringify({ type: 'user/message', seq: 2 }),
     '',
   ].join('\n');
-  // Two frames, like the real append log.
+  // Two frames, like the real append log; frame 0 is exactly one header line.
   const frameA = zstd.encodeFrame(JSON.stringify(header) + '\n');
   const frameB = zstd.encodeFrame(records.slice(records.indexOf('\n') + 1));
   writeFileSync(join(dir, 'session.v4.jsonl.zstd'), Buffer.concat([frameA, frameB]));
-
-  mkdirSync(join(home, 'work-old'), { recursive: true });
-  mkdirSync(join(home, 'work-new'), { recursive: true });
 
   // A projection cache entry that must be invalidated by the move.
   const cacheDir = join(home, 'storages', 'session_projcache', 'sessions');
@@ -72,17 +73,16 @@ test('plan refuses a missing session and a non-directory target', async () => {
 });
 
 test('plan reports the current and target workspace without writing', async () => {
-  const before = readFileSync(join(home, 'sessions', '--work-old--', sessionId, 'session.v4.jsonl.zstd'));
+  const before = readFileSync(join(home, 'sessions', move.projectKey(join(home, 'work-old')), sessionId, 'session.v4.jsonl.zstd'));
   const plan = await move.planMove({ sessionId, targetDir: join(home, 'work-new') });
   assert.equal(plan.ok, true);
   assert.equal(plan.noop, false);
   assert.equal(plan.to, join(home, 'work-new'));
-  const after = readFileSync(join(home, 'sessions', '--work-old--', sessionId, 'session.v4.jsonl.zstd'));
+  const after = readFileSync(join(home, 'sessions', move.projectKey(join(home, 'work-old')), sessionId, 'session.v4.jsonl.zstd'));
   assert.deepEqual(after, before, 'a dry run must not touch the artifact');
 });
 
 test('apply rewrites only the header cwd, backs up, and drops the cache', async () => {
-  const artifactPath = join(home, 'sessions', '--work-old--', sessionId, 'session.v4.jsonl.zstd');
   const before = await move.readArtifactText(move.findSessionArtifact(sessionId));
 
   const plan = await move.planMove({ sessionId, targetDir: join(home, 'work-new') });
@@ -91,6 +91,9 @@ test('apply rewrites only the header cwd, backs up, and drops the cache', async 
   assert.equal(result.verifiedCwd, join(home, 'work-new'));
   assert.ok(existsSync(result.backup), 'backup must exist');
   assert.equal(result.cacheDropped, true);
+  assert.equal(result.frameShapeOk, true);
+  assert.equal(result.dirMatches, true);
+  assert.ok(result.relocatedTo !== undefined, 'the session directory must be relocated');
   assert.ok(!existsSync(join(home, 'storages', 'session_projcache', 'sessions', `${sessionId}.json`)));
 
   const afterRead = await move.readArtifactText(move.findSessionArtifact(sessionId));
