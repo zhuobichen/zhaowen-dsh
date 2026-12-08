@@ -87,8 +87,13 @@ function normalizeConfig(raw) {
     for (const row of raw.rules) {
       if (row === null || typeof row !== 'object') continue
       const title = Array.isArray(row.title) ? row.title.filter(isNonEmptyString) : []
+      // 2026-12-08：除了标题，还允许按会话工作目录放行。
+      // 场景：「个人管理」是 workspace（D:\总管），不是标题——有些能力只在
+      // 某个工作区里需要，按标题匹配根本命中不了。
+      const cwd = Array.isArray(row.cwd) ? row.cwd.filter(isNonEmptyString) : []
       const enable = Array.isArray(row.enable) ? row.enable.filter(isNonEmptyString) : []
-      if (title.length > 0 && enable.length > 0) rules.push({ title, enable })
+      // 标题与 cwd 至少要有一个，否则这条规则永远命中不了，等于写错了
+      if ((title.length > 0 || cwd.length > 0) && enable.length > 0) rules.push({ title, cwd, enable })
     }
     config.rules = rules
   }
@@ -387,6 +392,37 @@ function sessionIdOf(agent) {
   return typeof id === 'string' && id !== '' ? id : undefined
 }
 
+/** 会话创建时的工作目录（SessionHeader.cwd，存在 session.meta 上）。
+ *
+ * 用途：`rules` 可以按工作目录放行能力——「个人管理」这类是 workspace 而不是
+ * 会话标题，按标题匹配永远命中不了。
+ */
+function cwdOf(agent) {
+  const candidates = [
+    agent?.session?.meta?.cwd,
+    agent?.session?.header?.cwd,
+    agent?.meta?.cwd,
+  ]
+  for (const value of candidates) {
+    if (typeof value === 'string' && value !== '') return value
+  }
+  return undefined
+}
+
+/** cwd 匹配：大小写不敏感；Windows 的反斜杠与正斜杠互认。
+ *
+ * 支持两种写法：
+ *   - 前缀（推荐，写目录）：`D:\总管` 命中 `D:\总管` 及其所有子目录
+ *   - 纯包含：写一段路径片段也行（如 `\总管`），用于路径形式不统一时兜底
+ */
+function cwdMatches(cwd, key) {
+  const norm = (s) => String(s).replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+  const c = norm(cwd)
+  const k = norm(key)
+  if (k === '') return false
+  return c === k || c.startsWith(k + '\\') || c.includes(k)
+}
+
 /** 诊断日志：只有 GATE_DEBUG=1 时才往 stderr 写，正常跑不吵。 */
 function debug(...parts) {
   if (process.env.GATE_DEBUG !== '1') return
@@ -461,17 +497,18 @@ export function apply(ctx, rawConfig) {
     try { record.disposeRestrict?.() } catch { /* 同上 */ }
   }
 
-  /** 这个会话放行了哪些特殊 server：alwaysInject + 标题规则 + 人工放行。 */
+  /** 这个会话放行了哪些特殊 server：alwaysInject + 标题规则 + 工作目录规则 + 人工放行。 */
   function enabledServersFor(agent) {
     const id = sessionIdOf(agent)
     const set = new Set(config.alwaysInject)
     if (config.rules.length > 0) {
       const title = titleOf(ctx, agent?.session)
       const text = typeof title === 'string' ? title : ''
-      if (text !== '') {
-        for (const rule of config.rules) {
-          if (rule.title.some((key) => text.includes(key))) for (const s of rule.enable) set.add(s)
-        }
+      const cwd = cwdOf(agent)
+      for (const rule of config.rules) {
+        const hitTitle = text !== '' && rule.title.some((key) => text.includes(key))
+        const hitCwd = cwd !== undefined && rule.cwd.some((key) => cwdMatches(cwd, key))
+        if (hitTitle || hitCwd) for (const s of rule.enable) set.add(s)
       }
     }
     if (id !== undefined) for (const s of mcpState.sessions[id] ?? []) set.add(s)
@@ -664,7 +701,7 @@ export function apply(ctx, rawConfig) {
     name: 'mcp_list',
     description:
       '列出被按需注入的能力（默认不进上下文的那些，可能是 MCP server，也可能是一组原生工具前缀）：'
-      + '工具数、估算 token、本会话是否已注入、哪些会话标题会自动注入。'
+      + '工具数、估算 token、本会话是否已注入、哪些会话标题 / 工作目录会自动注入（auto_by_title / auto_by_cwd）。'
       + '需要其中的能力时，先看这里，再 mcp_enable 注入（默认不审批）。',
     parameters: {},
     output: JSON_OUTPUT,
@@ -682,6 +719,8 @@ export function apply(ctx, rawConfig) {
           est_tokens: estimateTokens(tools),
           injected: enabled.has(server),
           auto_by_title: config.rules.filter((r) => r.enable.includes(server)).flatMap((r) => r.title),
+          // 按工作目录放行的规则也报出来，否则「没配标题却注入了」看着像 bug。
+          auto_by_cwd: config.rules.filter((r) => r.enable.includes(server)).flatMap((r) => r.cwd),
         })
       }
       return {

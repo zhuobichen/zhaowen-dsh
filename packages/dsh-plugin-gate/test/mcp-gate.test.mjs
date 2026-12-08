@@ -81,7 +81,8 @@ function makeEnv(initialTools = TOOLS) {
   //   只在找不到时才问 sessionTitle 服务。不再回退 snapshotEvents()。
   // 所以假 session 必须暴露 seq + eventAt，否则测的是已经不存在的旧路径
   // （之前这里只给 snapshotEvents，导致「规则命中」用例假失败）。
-  const makeAgent = (id, title) => {
+  // 第三个参数 cwd 用来测「按工作目录放行」。
+  const makeAgent = (id, title, cwd) => {
     const events = [{ type: 'session/title', data: { title } }]
     return {
       id,
@@ -91,6 +92,7 @@ function makeEnv(initialTools = TOOLS) {
         seq: events.length,
         eventAt: (seq) => events[seq],
         snapshotEvents: () => events,
+        ...(cwd === undefined ? {} : { meta: { cwd } }),
       },
       ctx: { tools: registry },
     }
@@ -229,6 +231,41 @@ function makeEnv(initialTools = TOOLS) {
     JSON.stringify(last))
   check('晚注册：原生工具不受影响', last !== undefined && visible(last, 'ops_bash'), JSON.stringify(last))
   check('晚注册：没有误用 allow 白名单', last?.allow === undefined, JSON.stringify(last))
+}
+
+// ── 场景 D：按会话工作目录放行（2026-12-08 新增）──
+//
+// 为什么需要：有些「场景」是 workspace 而不是会话标题——比如「个人管理」
+// 就是 D:\总管 这个工作区。按标题匹配永远命中不了。
+// 这里保留 aram 始终被裁，用来区分「规则生效」和「干脆没施加限制」。
+{
+  const env = makeEnv()
+  apply(env.ctx, {
+    special: ['pinky', 'aram-mayhem'],
+    rules: [{ cwd: ['D:\\总管'], enable: ['pinky'] }],
+  })
+
+  const mk = (id, cwd) => {
+    const a = env.makeAgent(id, '随便一个会话', cwd)
+    env.handlers.get('agent/created')({ agent: a })
+    return env.restricts.at(-1)
+  }
+
+  let f = mk('d-in', 'D:\\总管')
+  check('cwd 规则：D:\\总管 放行 pinky', visible(f, 'mcp__pinky__phone_tap'), JSON.stringify(f))
+  check('cwd 规则：D:\\总管 仍裁 aram', !visible(f, 'mcp__aram-mayhem__get_my_trend'), JSON.stringify(f))
+
+  f = mk('d-sub', 'D:\\总管\\子目录')
+  check('cwd 规则：子目录也放行', visible(f, 'mcp__pinky__phone_tap'), JSON.stringify(f))
+
+  f = mk('d-out', 'E:\\CodeProject\\别的')
+  check('cwd 规则：其他工作区不放行', !visible(f, 'mcp__pinky__phone_tap'), JSON.stringify(f))
+
+  f = mk('d-slash', 'd:/总管')
+  check('cwd 规则：大小写与正反斜杠不敏感', visible(f, 'mcp__pinky__phone_tap'), JSON.stringify(f))
+
+  f = mk('d-none', undefined)
+  check('cwd 规则：没有 cwd 时不误放行', !visible(f, 'mcp__pinky__phone_tap'), JSON.stringify(f))
 }
 
 const failed = results.filter(([, ok]) => !ok)
