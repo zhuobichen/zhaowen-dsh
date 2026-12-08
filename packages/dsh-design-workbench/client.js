@@ -35,6 +35,81 @@ window.__ModuleLoader__.load({
     // 这些不是截图，是**能动的 HTML/CSS**：面板里 iframe 一挂，风格自己就在演。
     // 纯 CSS 动画，无脚本（sandbox=""），所以既安全也不拖慢面板。
     const DEMOS = {
+
+      'gl-iart-ai-web-animation-skills': `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:760px;height:460px;overflow:hidden;background:#07080d;font-family:Inter,system-ui,sans-serif}
+.scene{position:absolute;inset:0;overflow:hidden}
+/* 背景：三团彩色光斑缓慢漂移——这是「被折射的内容」 */
+.bg{position:absolute;inset:-20%;
+  background-image:linear-gradient(rgba(255,255,255,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.13) 1px,transparent 1px);
+  background-size:34px 34px,34px 34px;
+  background:
+    radial-gradient(closest-side at 30% 34%, #ff6ad5 0%, rgba(255,106,213,0) 62%),
+    radial-gradient(closest-side at 72% 26%, #4cc9f0 0%, rgba(76,201,240,0) 60%),
+    radial-gradient(closest-side at 56% 78%, #ffd166 0%, rgba(255,209,102,0) 58%),
+    radial-gradient(closest-side at 18% 76%, #7b61ff 0%, rgba(123,97,255,0) 62%);
+  filter:blur(28px) saturate(1.25);
+  animation:drift 22s ease-in-out infinite alternate}
+@keyframes drift{
+  0%{transform:translate3d(-4%,2%,0) scale(1.04) rotate(-2deg)}
+  50%{transform:translate3d(3%,-3%,0) scale(1.1) rotate(1deg)}
+  100%{transform:translate3d(-2%,4%,0) scale(1.06) rotate(-1deg)}}
+
+/* 玻璃面板 */
+.glass{position:absolute;left:50%;top:50%;width:430px;height:270px;transform:translate(-50%,-50%);
+  border-radius:34px;overflow:hidden;isolation:isolate;
+  box-shadow:
+    0 26px 70px rgba(0,0,0,.55),
+    0 2px 0 rgba(255,255,255,.16) inset,
+    0 -2px 0 rgba(0,0,0,.35) inset;
+  animation:float 9s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translate(-50%,-50%) translateY(-7px)}50%{transform:translate(-50%,-50%) translateY(7px)}}
+
+/* 玻璃「内部」：复制一份背景并放大位移——纯 filter 实现的折射，不依赖 backdrop-filter */
+.refract{position:absolute;inset:-14%;
+  background-image:linear-gradient(rgba(255,255,255,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.16) 1px,transparent 1px);
+  background-size:40px 40px,40px 40px;
+  background:
+    radial-gradient(closest-side at 30% 34%, #ff6ad5 0%, rgba(255,106,213,0) 62%),
+    radial-gradient(closest-side at 72% 26%, #4cc9f0 0%, rgba(76,201,240,0) 60%),
+    radial-gradient(closest-side at 56% 78%, #ffd166 0%, rgba(255,209,102,0) 58%),
+    radial-gradient(closest-side at 18% 76%, #7b61ff 0%, rgba(123,97,255,0) 62%);
+  filter:blur(3px) saturate(1.7) brightness(1.3) url(#lg);
+  opacity:.92;
+  animation:drift 22s ease-in-out infinite alternate}
+/* 磨砂 + 白化，让玻璃有「厚度」 */
+.frost{position:absolute;inset:0;background:rgba(255,255,255,.055);
+  box-shadow:inset 0 0 60px rgba(255,255,255,.16)}
+/* 边缘：左上亮、右下暗的 1px 环 */
+.rim{position:absolute;inset:0;border-radius:34px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.42),
+    inset 2px 2px 20px rgba(255,255,255,.20),
+    inset -3px -6px 26px rgba(0,0,0,.28);
+  background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,0) 42%,rgba(255,255,255,.06) 100%)}
+/* 高光扫过 */
+.sheen{position:absolute;top:-60%;left:-80%;width:55%;height:230%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);
+  transform:rotate(10deg);filter:blur(2px);
+  animation:sweep 7.5s ease-in-out infinite}
+@keyframes sweep{0%{left:-80%}46%,100%{left:135%}}
+.label{position:absolute;left:30px;bottom:26px;color:#fff;font-weight:800;font-size:19px;letter-spacing:.02em;
+  text-shadow:0 1px 14px rgba(0,0,0,.55)}
+.label small{display:block;font-weight:500;font-size:10.5px;letter-spacing:.24em;opacity:.72;margin-top:5px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><filter id="lg" x="-20%" y="-20%" width="140%" height="140%">
+  <feTurbulence type="fractalNoise" baseFrequency="0.006 0.011" numOctaves="2" seed="7" result="n">
+    <animate attributeName="baseFrequency" dur="17s"
+      values="0.006 0.011;0.011 0.006;0.006 0.011" repeatCount="indefinite"/>
+  </feTurbulence>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+</filter></svg>
+<div class="scene"><div class="bg"></div>
+  <div class="glass"><div class="refract"></div><div class="frost"></div><div class="rim"></div><div class="sheen"></div>
+    <div class="label">LIQUID GLASS<small>REFRACTION · FROST · RIM · SHEEN</small></div>
+  </div>
+</div></body></html>
+`,
       'cv-style-kinetic-type': `<html><body style="margin:0;background:#0e0e10;overflow:hidden;font-family:Inter,system-ui,-apple-system,sans-serif">
 <style>
 .w{position:absolute;inset:0;overflow:hidden}

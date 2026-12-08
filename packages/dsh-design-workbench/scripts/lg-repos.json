@@ -1,0 +1,90 @@
+[
+ {
+  "repo": "ybouane/liquidglass",
+  "stars": 702,
+  "pushed": "2026-09-30",
+  "license": null,
+  "desc": "A liquid glass effect library for the web. Apply realistic glass refraction, blur, chromatic aberration, and l",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "iyinchao/liquid-glass-studio",
+  "stars": 886,
+  "pushed": "2026-11-22",
+  "license": "MIT",
+  "desc": "🔮 The Ultimate Apple Liquid Glass UI — Recreated for the Web, powered by WebGL2 & WebGPU",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "serhatsayat/liquid-glass-js",
+  "stars": 0,
+  "pushed": "2025-06-29",
+  "license": "MIT",
+  "desc": "Apple-inspired glass morphism components for modern web applications",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "nailding1123/LiquidGlassDemo",
+  "stars": 4,
+  "pushed": "2025-09-10",
+  "license": null,
+  "desc": "",
+  "lang": "C++"
+ },
+ {
+  "repo": "TimMikeladze/glasscn",
+  "stars": 7,
+  "pushed": "2026-11-12",
+  "license": "MIT",
+  "desc": "Glass, for shadcn. A shadcn registry of glassmorphic React components (frosted surfaces, iOS-grade controls, c",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "iart-ai/web-animation-skills",
+  "stars": 133,
+  "pushed": "2026-12-08",
+  "license": "MIT",
+  "desc": "Web animation skills for Claude Code — GSAP, SVG, Lottie, micro-interactions, page transitions, and 60fps perf",
+  "lang": "HTML"
+ },
+ {
+  "repo": "BarredEwe/LiquidGlass",
+  "stars": 205,
+  "pushed": "2025-12-21",
+  "license": null,
+  "desc": "Real‑time frosted glass and liquid‑like refraction for any SwiftUI view – no screenshots, no boilerplate.",
+  "lang": "Swift"
+ },
+ {
+  "repo": "rdev/liquid-glass-react",
+  "stars": 6901,
+  "pushed": "2025-06-13",
+  "license": "MIT",
+  "desc": "Apple's Liquid Glass effect for React",
+  "lang": "TypeScript"
+ },
+ {
+  "repo": "shuding/liquid-glass",
+  "stars": 1246,
+  "pushed": "2026-03-26",
+  "license": "MIT",
+  "desc": "Copy-paste Liquid Glass shader with SVG",
+  "lang": "JavaScript"
+ },
+ {
+  "repo": "lucasromerodb/liquid-glass-effect-macos",
+  "stars": 832,
+  "pushed": "2025-06-10",
+  "license": null,
+  "desc": "Demo here",
+  "lang": "HTML"
+ },
+ {
+  "repo": "archisvaze/liquid-glass",
+  "stars": 853,
+  "pushed": "2026-11-10",
+  "license": "MIT",
+  "desc": "An interactive demo of an iOS 26 style Liquid Glass effect for the web",
+  "lang": "HTML"
+ }
+]
