@@ -2,7 +2,7 @@
 
 DeepSeek 账户余额，作为**输入框上方的一行**。
 
-这是 Claude Code mod [`deepseek-balance`](https://github.com/zhuobichen/zhaowen-claudemod) 的 DSH 移植：同一个数字、同一套措辞、同一条「最近 5 个整小时各花了多少」的时长条，跑在 DeepSeek Harness 上。
+这是 Claude Code mod [`deepseek-balance`](https://github.com/zhuobichen/zhaowen-mods) 的 DSH 移植：同一个数字、同一套措辞、同一条「最近 5 个整小时各花了多少」的时长条，跑在 DeepSeek Harness 上。
 
 ```
 DeepSeek ¥16.65 · 3m ago · 5h ? 0.34 0.00 ? 5.00
