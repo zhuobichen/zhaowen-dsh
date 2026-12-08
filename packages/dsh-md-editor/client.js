@@ -251,11 +251,22 @@ window.__ModuleLoader__.load({
   animation:mdedit-dock-in .16s ease-out}
 .mdedit-dock[data-maximized="true"]{border-radius:0}
 @keyframes mdedit-dock-in{from{opacity:.5;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
-.mdedit-dock-grip{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;
+/* Resize affordances: three edge targets that sit slightly OUTSIDE the frame so
+   the pointer finds them before the window surface does. */
+.mdedit-dock-grip{position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;cursor:nwse-resize;
+  background:transparent;border:0;padding:0;touch-action:none;z-index:2}
+.mdedit-dock-grip::after{content:'';position:absolute;right:7px;bottom:7px;width:9px;height:9px;
+  border-right:2px solid var(--dsw-alias-border-l3,rgba(128,128,128,.55));
+  border-bottom:2px solid var(--dsw-alias-border-l3,rgba(128,128,128,.55));border-radius:0 0 2px 0}
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip{display:none}
+.mdedit-dock-grip-x{position:absolute;right:-4px;top:44px;bottom:22px;width:10px;cursor:ew-resize;
   background:transparent;border:0;padding:0;touch-action:none}
-.mdedit-dock-grip::after{content:'';position:absolute;right:3px;bottom:3px;width:8px;height:8px;
-  border-right:2px solid var(--dsw-alias-border-l3,rgba(128,128,128,.5));
-  border-bottom:2px solid var(--dsw-alias-border-l3,rgba(128,128,128,.5));border-radius:0 0 2px 0}
+.mdedit-dock-grip-y{position:absolute;left:22px;right:22px;bottom:-4px;height:10px;cursor:ns-resize;
+  background:transparent;border:0;padding:0;touch-action:none}
+.mdedit-dock-grip-x:hover{background:linear-gradient(to right,transparent,var(--dsw-alias-border-l2,rgba(128,128,128,.35)))}
+.mdedit-dock-grip-y:hover{background:linear-gradient(to bottom,transparent,var(--dsw-alias-border-l2,rgba(128,128,128,.35)))}
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip-x,
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip-y{display:none}
 .mdedit-dock-head{display:flex;align-items:center;gap:6px;flex:none;height:38px;padding:0 6px 0 12px;
   border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.18));font-size:12px;
   cursor:grab;user-select:none;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.06))}
@@ -1084,8 +1095,8 @@ window.__ModuleLoader__.load({
         window.addEventListener('pointerup', up);
       }, [dock.maximized, dock.x, dock.y, dock.w, dock.h]);
 
-      /** Resize from the bottom-right corner. */
-      const startResize = useCallback((event) => {
+      /** Resize from the corner or one edge; `axes` says which dimensions move. */
+      const startResize = useCallback((event, axes) => {
         if (dock.maximized) return;
         event.preventDefault();
         event.stopPropagation();
@@ -1094,15 +1105,21 @@ window.__ModuleLoader__.load({
         const startW = dock.w;
         const startH = dock.h;
         const move = (moveEvent) => {
-          dockStore.set({
-            w: Math.max(360, Math.min(window.innerWidth - 16, startW + moveEvent.clientX - startX)),
-            h: Math.max(240, Math.min(window.innerHeight - 16, startH + moveEvent.clientY - startY)),
-          });
+          const patch = {};
+          if (axes !== 'y') {
+            patch.w = Math.max(360, Math.min(window.innerWidth - 16, startW + moveEvent.clientX - startX));
+          }
+          if (axes !== 'x') {
+            patch.h = Math.max(240, Math.min(window.innerHeight - 16, startH + moveEvent.clientY - startY));
+          }
+          dockStore.set(patch);
         };
         const up = () => {
           window.removeEventListener('pointermove', move);
           window.removeEventListener('pointerup', up);
+          document.body.style.cursor = '';
         };
+        document.body.style.cursor = axes === 'x' ? 'ew-resize' : axes === 'y' ? 'ns-resize' : 'nwse-resize';
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
       }, [dock.maximized, dock.w, dock.h]);
@@ -1125,7 +1142,12 @@ window.__ModuleLoader__.load({
           top: (dock.y ?? Math.max(8, window.innerHeight - dock.h - 24)) + 'px',
         };
 
-      const head = h('div', { className: 'mdedit-dock-head', onPointerDown: startDrag, title: labels.title }, [
+      const head = h('div', {
+        className: 'mdedit-dock-head',
+        onPointerDown: startDrag,
+        onDoubleClick: () => dockStore.set({ maximized: !dock.maximized }),
+        title: labels.title,
+      }, [
         h('span', { key: 't', className: 'mdedit-dock-title' }, labels.title),
         h('span', { key: 'g', className: 'mdedit-dock-grow' }),
         h('button', {
@@ -1254,7 +1276,15 @@ window.__ModuleLoader__.load({
       }, [
         h('button', {
           key: 'grip', type: 'button', className: 'mdedit-dock-grip',
-          'aria-label': 'resize', tabIndex: -1, onPointerDown: startResize,
+          'aria-label': 'resize', tabIndex: -1, onPointerDown: (event) => startResize(event, 'both'),
+        }),
+        h('button', {
+          key: 'grip-x', type: 'button', className: 'mdedit-dock-grip-x',
+          'aria-label': 'resize width', tabIndex: -1, onPointerDown: (event) => startResize(event, 'x'),
+        }),
+        h('button', {
+          key: 'grip-y', type: 'button', className: 'mdedit-dock-grip-y',
+          'aria-label': 'resize height', tabIndex: -1, onPointerDown: (event) => startResize(event, 'y'),
         }),
         head,
         editing === null ? tabs : null,
