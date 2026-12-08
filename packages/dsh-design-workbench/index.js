@@ -806,7 +806,7 @@ export function apply(ctx) {
                 const st2 = statSync(file)
                 if (!st2.isFile() || st2.size > MAX_COVER_BYTES) return json(413, { ok: false, code: 'MEMBER_COVER_TOO_BIG', error: '图太大' })
                 const type2 = MEDIA[extname(file).toLowerCase()] ?? 'application/octet-stream'
-                res.writeHead(200, { 'content-type': type2, 'cache-control': 'public, max-age=3600' })
+                res.writeHead(200, { 'content-type': type2, 'cache-control': 'no-cache, must-revalidate' })
                 res.end(readFileSync(file))
                 return undefined
               } catch (e) {
@@ -838,7 +838,7 @@ export function apply(ctx) {
                   return json(413, { ok: false, code: 'COVER_TOO_BIG', error: '封面过大或不是文件' })
                 }
                 const type = MEDIA[extname(file).toLowerCase()] ?? 'application/octet-stream'
-                res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=3600' })
+                res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache, must-revalidate' })
                 res.end(readFileSync(file))
                 return undefined
               } catch (e) {

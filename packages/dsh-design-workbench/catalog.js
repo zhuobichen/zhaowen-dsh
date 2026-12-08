@@ -4420,7 +4420,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub rdev/liquid-glass-react · 6901★ · MIT · 最后推送 2025-06-13',
     tags: ['React', '组件', 'MIT'],
     kind: 'image',
-        cover: 'covers/glass-demo/gl-rdev-liquid-glass-react.png',
+            cover: 'covers/glass-readme/rdev-button.png',
     coverUrl: 'https://opengraph.githubassets.com/1/rdev/liquid-glass-react',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
@@ -4462,7 +4462,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub iyinchao/liquid-glass-studio · 886★ · MIT · 最后推送 2026-11-22',
     tags: ['工作室', '参数化', 'MIT'],
     kind: 'image',
-        cover: 'covers/glass-demo/gl-iyinchao-liquid-glass-studio.png',
+            cover: 'covers/glass-readme/iyinchao-shot1.png',
     coverUrl: 'https://opengraph.githubassets.com/1/iyinchao/liquid-glass-studio',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
@@ -4604,7 +4604,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub BarredEwe/LiquidGlass · 205★ · NONE · 最后推送 2025-12-21',
     tags: ['iOS', 'SwiftUI', '无 license'],
     kind: 'image',
-    cover: 'covers/glass/barredewe-liquidglass.png',
+        cover: 'covers/glass-readme/barredewe-example.png',
     coverUrl: 'https://opengraph.githubassets.com/1/BarredEwe/LiquidGlass',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [

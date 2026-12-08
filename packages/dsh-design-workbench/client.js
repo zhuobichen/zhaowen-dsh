@@ -34,6 +34,9 @@ window.__ModuleLoader__.load({
     //
     // 这些不是截图，是**能动的 HTML/CSS**：面板里 iframe 一挂，风格自己就在演。
     // 纯 CSS 动画，无脚本（sandbox=""），所以既安全也不拖慢面板。
+    /** 每次页面加载一个版本号，用来破封面图的浏览器缓存 */
+    const COVER_V = String(Date.now())
+
     const DEMOS = {
 
       'gl-iart-ai-web-animation-skills': `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -1114,7 +1117,8 @@ rect{animation-delay:.15s} line{animation-delay:.9s} path.a{animation-delay:1.2s
           return el(DemoHost, { id: e.id, big: big, title: e.name })
         }
         // 本地副本优先（工作台不该因为没网就白屏），没有才用远程 URL
-        const src = e.cover ? API + '/cover/' + encodeURIComponent(e.id) : e.coverUrl || ''
+        // 加本次页面加载的版本号：换了封面图之后刷新就能看到，不用硬刷新
+        const src = e.cover ? API + '/cover/' + encodeURIComponent(e.id) + '?v=' + COVER_V : (e.coverUrl || '')
         if (e.kind === 'image' && src !== '') {
           return big
             ? el('div', { className: 'dw-big' }, el('img', { src: src, alt: e.name, draggable: false }))
