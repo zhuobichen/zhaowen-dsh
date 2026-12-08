@@ -4688,14 +4688,25 @@ export function layerOf(id) {
 function sourcesOf(entry) {
   const src = Array.isArray(entry.sources) ? entry.sources : []
   const isImage = (v) => /\.(jpe?g|png|webp|gif|svg)(\?|#|$)/i.test(v)
-  const docs = src.filter((s) => {
+  let docs = src.filter((s) => {
     const v = String(s.url ?? s.path ?? '')
     return v !== '' && !isImage(v)
   })
-  const images = src.filter((s) => {
+  let images = src.filter((s) => {
     const v = String(s.url ?? s.path ?? '')
     return isImage(v)
   })
+  // 兜底：很多层（玻璃 / 艺术字 / 代码动画 / 动效库）没有 sources 数组，
+  // 只在 source 字符串里写了「GitHub owner/repo · 1234★ · MIT」。
+  // 这里把它还原成仓库 URL，让「复制引用」跟 huashu 那些条目一种格式。
+  if (docs.length === 0 && images.length === 0) {
+    const m = /GitHub\s+([\w.-]+\/[\w.-]+)/.exec(String(entry.source === undefined ? '' : entry.source))
+    if (m !== null) docs = [{ label: 'GitHub 仓库', url: 'https://github.com/' + m[1] }]
+    const localCover = typeof entry.cover === 'string' ? entry.cover : ''
+    const remoteCover = typeof entry.coverUrl === 'string' ? entry.coverUrl : ''
+    const cover = localCover !== '' ? localCover : remoteCover
+    if (cover !== '' && isImage(cover)) images = [{ label: '样张', url: cover }]
+  }
   return { docs, images }
 }
 
@@ -4739,7 +4750,8 @@ export function refOf(entry) {
   for (const im of images) {
     const v = im.url ?? im.path
     const isLocal = typeof im.path === 'string'
-    lines.push(`${isLocal ? '本地样张' : '样张参考图'}：${v}`)
+    const isRelative = !isLocal && !/^https?:/i.test(String(v))
+    lines.push(`${isLocal ? '本地样张' : '样张参考图'}：${v}${isRelative ? '（设计工作台包内相对路径）' : ''}`)
   }
   // 兜底：既没文档也没图（只有 source 文本）
   if (docs.length === 0 && images.length === 0 && local !== undefined) {
