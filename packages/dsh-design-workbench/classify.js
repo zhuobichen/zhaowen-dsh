@@ -34,6 +34,17 @@ export function classifyEntry(entry) {
   if (typeof entry.id === 'string' && (entry.id.startsWith('fe-ph-paradigm-') || entry.id.startsWith('fe-ph-cool-'))) {
     return { nature: 'style', score: 99, why: ['个人主页范式：视觉参考'] }
   }
+  // 这几个层整层都是「能直接用的风格/效果」（字体、可跑动画、玻璃效果），强制归 style。
+  // 否则会被打分落到 reference，再被面板默认的 scope=style 过滤掉，
+  // 表现就是「标签数写着 14、点进去只有 7 张」（玻璃/艺术字/代码生动画都踩过）。
+  if (entry.layer === 'glass' || entry.layer === 'type' || entry.layer === 'codeanim' || entry.layer === 'codeanime') {
+    return { nature: 'style', score: 99, why: ['整层都是可直接使用的风格/效果'] }
+  }
+  // 动效层里「从 GitHub 拉的效果库」（mo2-*）：每条都是能直接用的动效效果，
+  // 不是方法论。原来的 10 条原则/引擎仍按打分走（该是 method 就 method）。
+  if (typeof entry.id === 'string' && entry.id.startsWith('mo2-')) {
+    return { nature: 'style', score: 99, why: ['动效效果库：可直接使用'] }
+  }
   let score = 0
   const why = []
 
