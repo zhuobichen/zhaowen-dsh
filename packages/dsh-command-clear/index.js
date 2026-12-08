@@ -77,7 +77,14 @@ function executeClear(invocation) {
   }
 
   try {
-    const message = createUserMessage({ content: PLACEHOLDER })
+    // DSH 全链路按 `message.content` 的**块数组**和 `message.source.kind` 读取
+    // （例如 dsh-api-session-controller 的 `event.data.source.kind`）。
+    // content 传字符串或漏掉 source，会写出畸形事件，之后该会话投影时
+    // 抛 "Cannot read properties of undefined (reading 'kind')" —— 历史都打不开。
+    const message = createUserMessage({
+      content: [{ type: 'text', text: PLACEHOLDER }],
+      source: { kind: 'user' },
+    })
     const event = session.append('user/message', message, {
       surfaceOp: { op: 'replace', startSeq: range.start, endSeq: range.end },
       sourceEventSeqs: sourceSeqs,
