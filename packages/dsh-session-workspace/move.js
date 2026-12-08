@@ -17,7 +17,12 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { decodeAllFrames, decodeFrames, encodeFrame } from './zstd.js';
+import { decodeAllFrames, decodeFrames, encodeFrame, firstFramePlaintext } from './zstd.js';
+
+/** A healthy header frame decompresses to one short line; this bounds "short". */
+export const FIRST_FRAME_MAX_BYTES = 1024;
+/** Plaintext per re-encoded frame when splitting a single-frame log. */
+const REPAIR_CHUNK_BYTES = 128 * 1024;
 
 const HEADER_TYPE = 'session';
 
@@ -158,6 +163,10 @@ export async function planMove({ sessionId, targetDir }) {
 
   const { text, tornStart } = await readArtifactText(artifact);
   const { header } = parseHeader(text);
+  // Pre-flight: a log collapsed into one frame is invisible to DSH, so moving
+  // it would only relocate something unreadable. Repair happens before the
+  // rewrite when the caller applies.
+  const logHealth = diagnoseLog(artifact);
   const current = header.cwd === undefined ? undefined : canonicalDir(header.cwd);
   // A move has two halves that DSH cross-checks: the header cwd, and the
   // session directory being filed under that cwd's project directory. A half
@@ -168,13 +177,15 @@ export async function planMove({ sessionId, targetDir }) {
   // directory that must match the header cwd.
   const dirInPlace = sameFsPath(dirname(artifact.dir), targetBucket);
 
-  if (current === target && dirInPlace) {
-    return { ok: true, noop: true, artifact, header, from: header.cwd, to: target, text, tornStart };
+  if (current === target && dirInPlace && logHealth.readable) {
+    return { ok: true, noop: true, artifact, header, from: header.cwd, to: target, text, tornStart, logHealth };
   }
   return {
     ok: true,
     noop: false,
     relocateOnly: current === target && !dirInPlace,
+    needsRepair: logHealth.readable !== true,
+    logHealth,
     artifact,
     header,
     from: header.cwd,
@@ -196,6 +207,16 @@ export async function planMove({ sessionId, targetDir }) {
 export async function applyMove(plan) {
   if (plan.ok !== true) throw new Error(`refusing an invalid plan: ${(plan.problems ?? []).join('; ')}`);
   if (plan.noop === true) return { ok: true, noop: true, message: 'session already lives in that workspace' };
+
+  // 0. Repair a collapsed log first: the move below assumes a healthy header
+  //    frame, and repairing is content-preserving.
+  let repair;
+  if (plan.needsRepair === true) {
+    repair = await repairLog(plan.artifact);
+    if (repair.ok !== true) {
+      throw new Error(`refusing to move an unreadable log: repair failed (${repair.problem ?? 'unknown'})`);
+    }
+  }
 
   const { artifact, header, to } = plan;
   const nextHeader = { ...header, cwd: to };
@@ -282,11 +303,120 @@ export async function applyMove(plan) {
     cacheDropped,
     verifiedCwd: verified.cwd,
     relocatedTo,
+    repaired: repair === undefined ? undefined : {
+      framesBefore: repair.framesBefore,
+      framesAfter: repair.framesAfter,
+      backup: repair.backup,
+    },
     frames: structure.frames,
     frameShapeOk: structure.ok,
     dirMatches,
     artifactBytes: encoded.length,
     tornTailDiscarded: plan.tornStart !== undefined,
+  };
+}
+
+/**
+ * Health-check one session log against DSH's reader invariants, cheaply.
+ *
+ * The failure this catches is the "session vanished from the sidebar" case: the
+ * whole log got compressed into a single frame, so the first frame is not one
+ * header line. DSH then throws inside `readFirstZstdLine`, `listArtifacts`
+ * skips the session without a word, and the workspace filter hides it.
+ *
+ * @param {{file:string, compressed:boolean}} artifact
+ * @returns {{readable:boolean, frameCount:number, firstFrameBytes:number, singleFrame:boolean, problem?:string}}
+ */
+export function diagnoseLog(artifact) {
+  if (artifact.compressed !== true) {
+    return { readable: true, frameCount: 1, firstFrameBytes: 0, singleFrame: false };
+  }
+  let probe;
+  try {
+    probe = firstFramePlaintext(readFileSync(artifact.file));
+  } catch (error) {
+    return {
+      readable: false,
+      frameCount: 0,
+      firstFrameBytes: 0,
+      singleFrame: false,
+      problem: `cannot read the log at all: ${String(error?.message ?? error)}`,
+    };
+  }
+  const firstLineOnly = probe.plaintext.length > 1
+    && probe.plaintext.indexOf(0x0A) === probe.plaintext.length - 1;
+  if (firstLineOnly) {
+    return {
+      readable: true,
+      frameCount: probe.frameCount,
+      firstFrameBytes: probe.bytes,
+      singleFrame: probe.frameCount === 1 && probe.bytes > FIRST_FRAME_MAX_BYTES,
+    };
+  }
+  return {
+    readable: false,
+    frameCount: probe.frameCount,
+    firstFrameBytes: probe.bytes,
+    singleFrame: probe.frameCount === 1,
+    problem: probe.frameCount === 1
+      ? `the whole log is one ${Math.round(probe.bytes / 1024)} KB frame; DSH requires the first frame to be exactly one header line`
+      : `the first frame holds ${probe.bytes} bytes instead of exactly one header line`,
+  };
+}
+
+/**
+ * Repair a log whose frames were collapsed: split it back into one header frame
+ * plus record-aligned frames. Content is preserved byte for byte — only the
+ * framing changes — and the original is backed up first.
+ * @param {{file:string, compressed:boolean}} artifact
+ * @returns {Promise<object>} what changed and the post-write verification.
+ */
+export async function repairLog(artifact) {
+  if (artifact.compressed !== true) {
+    throw new Error('repair only applies to compressed session logs');
+  }
+  const bytes = readFileSync(artifact.file);
+  const { plaintexts } = await decodeFrames(bytes);
+  const whole = Buffer.concat(plaintexts);
+  const newline = whole.indexOf(0x0A);
+  if (newline < 1) throw new Error('refusing to repair: the log has no header line');
+  const headerLine = whole.subarray(0, newline + 1);
+  parseHeader(headerLine.toString('utf8'));
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backup = `${artifact.file}.bak-${stamp}`;
+  copyFileSync(artifact.file, backup);
+
+  const frames = [encodeFrame(headerLine)];
+  const body = whole.subarray(newline + 1);
+  let offset = 0;
+  while (offset < body.length) {
+    let end = Math.min(body.length, offset + REPAIR_CHUNK_BYTES);
+    // Never split inside a JSONL record: extend to the next newline.
+    while (end < body.length && body[end - 1] !== 0x0A) end += 1;
+    frames.push(encodeFrame(body.subarray(offset, end)));
+    offset = end;
+  }
+  const encoded = Buffer.concat(frames);
+  const staging = join(dirname(artifact.file), `.repair-${process.pid}-${Date.now()}.tmp`);
+  writeFileSync(staging, encoded);
+  renameSync(staging, artifact.file);
+
+  // Verify: same plaintext, healthy framing.
+  const after = await decodeFrames(readFileSync(artifact.file));
+  const afterText = Buffer.concat(after.plaintexts);
+  const sameContent = afterText.equals(whole);
+  const shape = await assertFrameShape(artifact.file);
+  return {
+    ok: sameContent && shape.ok,
+    backup,
+    framesBefore: plaintexts.length,
+    framesAfter: after.plaintexts.length,
+    bytesBefore: bytes.length,
+    bytesAfter: encoded.length,
+    contentUnchanged: sameContent,
+    frameShapeOk: shape.ok,
+    problem: shape.problem,
   };
 }
 
@@ -339,4 +469,36 @@ export async function listSessionsAt(targetDir) {
     }
   }
   return found;
+}
+
+/**
+ * Diagnose every session log on disk. Read-only and cheap: each file only has
+ * its frame structure walked, and frame 0 decompressed for the header probe.
+ * @returns {{scanned:number, damaged:{id:string, dir:string, problem:string, bytes:number}[]}}
+ */
+export function scanAllLogs() {
+  const root = sessionsRoot();
+  const damaged = [];
+  let scanned = 0;
+  if (!existsSync(root)) return { scanned, damaged };
+  for (const bucket of readdirSync(root)) {
+    const bucketDir = join(root, bucket);
+    let ids;
+    try { ids = readdirSync(bucketDir); } catch { continue; }
+    for (const id of ids) {
+      const artifact = findSessionArtifact(id);
+      if (artifact === undefined) continue;
+      scanned += 1;
+      const health = diagnoseLog(artifact);
+      if (health.readable !== true) {
+        damaged.push({
+          id,
+          dir: artifact.dir,
+          problem: health.problem ?? 'unreadable',
+          bytes: health.firstFrameBytes,
+        });
+      }
+    }
+  }
+  return { scanned, damaged };
 }

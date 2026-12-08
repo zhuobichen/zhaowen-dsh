@@ -21,7 +21,8 @@
  * overwrite the rewrite on its next append.
  */
 import {
-  applyMove, canonicalDir, findSessionArtifact, listSessionsAt, parseHeader, planMove, readArtifactText,
+  applyMove, canonicalDir, diagnoseLog, findSessionArtifact, listSessionsAt, parseHeader, planMove,
+  readArtifactText, repairLog, scanAllLogs,
 } from './move.js';
 import { applyMembership, readWorkspaceState, verifyMembership } from './membership.js';
 
@@ -124,6 +125,17 @@ export function apply(ctx) {
           noop: { type: 'boolean' },
           reconciled: { type: 'boolean' },
           membershipUpdated: { type: 'boolean' },
+          logReadable: { type: 'boolean' },
+          repaired: {
+            type: 'object',
+            additionalProperties: false,
+            required: [],
+            properties: {
+              framesBefore: { type: 'number' },
+              framesAfter: { type: 'number' },
+              backup: { type: 'string' },
+            },
+          },
           workspaceId: { type: 'string' },
           workspaceCreated: { type: 'boolean' },
           sessionId: { type: 'string' },
@@ -200,6 +212,9 @@ export function apply(ctx) {
       // Dry run: report the header situation and stop. Registry reconciliation
       // is part of the move, so it only happens on apply.
       if (!apply) {
+        if (plan.logHealth?.readable !== true) {
+          notes.push(`该会话日志当前不可读：${plan.logHealth.problem}。应用时会先自动修复（拆帧，内容不变）。`);
+        }
         return {
           ok: true,
           applied: false,
@@ -207,6 +222,7 @@ export function apply(ctx) {
           sessionId: plan.header.id,
           from: plan.from,
           to: plan.to,
+          logReadable: plan.logHealth?.readable,
           notes,
         };
       }
@@ -270,6 +286,7 @@ export function apply(ctx) {
         to: result.to,
         ...result.backup === undefined ? {} : { backup: result.backup },
         ...result.cacheDropped === undefined ? {} : { cacheDropped: result.cacheDropped },
+        ...result.repaired === undefined ? {} : { repaired: result.repaired },
         verifiedCwd: result.verifiedCwd ?? plan.to,
         reconciled: reconciled.reconciled,
         membershipUpdated: membership?.ok === true,
@@ -336,17 +353,190 @@ export function apply(ctx) {
     },
   });
 
+  ctx.tools.register({
+    name: 'session_repair_log',
+    description:
+      '体检并修复一个会话日志的帧结构。DSH 要求日志首帧恰好只有 header 一行；'
+      + '若整份日志被压成单帧（首帧解压远超 1KB），读取会抛 corruption、侧栏静默跳过该会话——'
+      + '表现为「会话莫名消失」。本工具把首行拆出来单独压一帧、事件按记录边界另压，'
+      + '内容逐字节不变，改前自动备份。默认只体检，apply=true 才写。',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['sessionId'],
+      properties: {
+        sessionId: { type: 'string', description: '会话 id（完整 id）。' },
+        apply: { type: 'boolean', description: 'true 才真正修复；缺省只体检。' },
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['ok'],
+        properties: {
+          ok: { type: 'boolean' },
+          applied: { type: 'boolean' },
+          sessionId: { type: 'string' },
+          readable: { type: 'boolean' },
+          frameCount: { type: 'number' },
+          firstFrameBytes: { type: 'number' },
+          problem: { type: 'string' },
+          backup: { type: 'string' },
+          framesBefore: { type: 'number' },
+          framesAfter: { type: 'number' },
+          contentUnchanged: { type: 'boolean' },
+          problems: { type: 'array', items: { type: 'string' } },
+        },
+      },
+      render: (_args, value) => {
+        if (value.ok !== true) {
+          const lines = ['session_repair_log: 失败'];
+          for (const problem of value.problems ?? []) lines.push('  · ' + problem);
+          return [{ type: 'text', text: lines.join('\n') }];
+        }
+        const lines = [`会话 ${value.sessionId}`, `  首帧: ${value.firstFrameBytes} 字节 · ${value.frameCount} 帧`];
+        if (value.readable === true && value.applied !== true) {
+          lines.push('  结构正常，无需修复');
+        } else {
+          lines.push(`  问题: ${value.problem}`);
+          if (value.applied === true) {
+            lines.push(`  已拆帧: ${value.framesBefore} → ${value.framesAfter} 帧，内容${value.contentUnchanged === true ? '逐字节不变' : '有变化（请核对备份）'}`);
+            if (value.backup !== undefined) lines.push(`  备份: ${value.backup}`);
+          } else {
+            lines.push('  体检到此为止（传 apply=true 执行修复）');
+          }
+        }
+        return [{ type: 'text', text: lines.join('\n') }];
+      },
+    },
+    isConcurrencySafe: () => false,
+    async execute(args) {
+      const sessionId = typeof args?.sessionId === 'string' ? args.sessionId : '';
+      const artifact = findSessionArtifact(sessionId);
+      if (artifact === undefined) {
+        return { ok: false, sessionId, problems: [`找不到会话产物：${sessionId}`] };
+      }
+      const health = diagnoseLog(artifact);
+      const base = {
+        ok: true,
+        sessionId,
+        readable: health.readable,
+        frameCount: health.frameCount,
+        firstFrameBytes: health.firstFrameBytes,
+        problem: health.problem,
+      };
+      if (health.readable === true) return { ...base, applied: false };
+      if (args?.apply !== true) return { ...base, applied: false };
+      try {
+        const result = await repairLog(artifact);
+        if (result.ok !== true) {
+          return { ok: false, sessionId, applied: true, problems: [`修复后自检未通过：${result.problem ?? 'unknown'}`] };
+        }
+        return {
+          ...base,
+          applied: true,
+          backup: result.backup,
+          framesBefore: result.framesBefore,
+          framesAfter: result.framesAfter,
+          contentUnchanged: result.contentUnchanged,
+        };
+      } catch (error) {
+        return { ok: false, sessionId, applied: true, problems: [String(error?.message ?? error)] };
+      }
+    },
+  });
+
+  ctx.tools.register({
+    name: 'session_scan_logs',
+    description:
+      '扫描本机全部会话日志的帧结构（只读、廉价：只走帧结构 + 解首帧），'
+      + '列出「首帧不是恰好一行 header」即会被 DSH 静默跳过的会话——也就是侧栏里莫名消失的那些。'
+      + '传 repair=true 顺手修复所有损坏日志（逐个备份，内容不变）。',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        repair: { type: 'boolean', description: '顺手修复发现的损坏日志；缺省只报告。' },
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['ok', 'scanned', 'damaged'],
+        properties: {
+          ok: { type: 'boolean' },
+          scanned: { type: 'number' },
+          damaged: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'problem'],
+              properties: {
+                id: { type: 'string' },
+                problem: { type: 'string' },
+                bytes: { type: 'number' },
+                repaired: { type: 'boolean' },
+                backup: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      render: (_args, value) => {
+        const lines = [`扫描 ${value.scanned} 个会话日志，损坏 ${value.damaged.length} 个`];
+        for (const row of value.damaged) {
+          lines.push(`  ${row.id} — ${row.problem}`);
+          if (row.repaired === true) lines.push(`    已修复${row.backup === undefined ? '' : '，备份 ' + row.backup}`);
+        }
+        if (value.damaged.length === 0) lines.push('  （没有需要修复的）');
+        return [{ type: 'text', text: lines.join('\n') }];
+      },
+    },
+    isConcurrencySafe: () => false,
+    async execute(args) {
+      const scan = scanAllLogs();
+      const damaged = [];
+      for (const row of scan.damaged) {
+        if (args?.repair !== true) {
+          damaged.push({ id: row.id, problem: row.problem, bytes: row.bytes });
+          continue;
+        }
+        const artifact = findSessionArtifact(row.id);
+        if (artifact === undefined) {
+          damaged.push({ id: row.id, problem: row.problem, bytes: row.bytes, repaired: false });
+          continue;
+        }
+        try {
+          const result = await repairLog(artifact);
+          damaged.push({
+            id: row.id,
+            problem: row.problem,
+            bytes: row.bytes,
+            repaired: result.ok === true,
+            ...result.backup === undefined ? {} : { backup: result.backup },
+          });
+        } catch {
+          damaged.push({ id: row.id, problem: row.problem, bytes: row.bytes, repaired: false });
+        }
+      }
+      return { ok: true, scanned: scan.scanned, damaged };
+    },
+  });
   if (ctx.get('systemPrompt') !== undefined) {
     ctx.systemPrompt.section({
       name: 'tool:session-workspace',
       order: ctx.systemPrompt.getSectionOrder('TOOL_WRITE') - 10,
       text: ({ scope }) => ctx.tools.get('session_move_workspace', scope) === undefined
         ? ''
-        : 'A session belongs to a workspace only when BOTH hold: the cwd in its stored header, and its id in that workspace\'s sessionIds record. '
-          + 'Changing one alone orphans the session — it vanishes from the old workspace and never shows in the new one. '
-          + 'session_move_workspace rewrites the header AND reconciles the registry (dry run by default, backup kept), so no restart is needed; '
-          + 'it also repairs an already-orphaned session when the header is right but the registry is not. '
-          + 'It refuses a running session. Check the plan with apply omitted first, and report the backup path when you apply.',
+        : 'A session is visible only when THREE things agree: the cwd in its stored header, the session directory filed under that cwd\'s project directory, '
+          + 'and its id listed in the workspace record. Any one alone fails SILENTLY — the session just disappears. '
+          + 'The log is also a concatenated zstd frame stream whose FIRST frame must be exactly one header line; collapse it into one frame and DSH calls the log corrupt. '
+          + 'session_move_workspace does the whole move (dry run by default, backups kept, repairs a collapsed log first); '
+          + 'session_repair_log fixes a collapsed log; session_scan_logs lists every session in that state. '
+          + 'When a user says a session vanished from the sidebar, run session_scan_logs before anything else.',
     });
   }
 }

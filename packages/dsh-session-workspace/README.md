@@ -30,8 +30,23 @@
 
 | 工具 | 作用 |
 | --- | --- |
-| `session_move_workspace` | 迁移。**默认只体检**（返回当前 cwd、目标目录、能否迁移），`apply: true` 才改写 |
+| `session_move_workspace` | 迁移。**默认只体检**（返回当前 cwd、目标目录、日志健康度），`apply: true` 才改写 |
 | `session_workspace_list` | 按目录反查：这个工作区下现在有哪些会话 |
+| `session_repair_log` | 体检/修复单个会话的帧结构（单帧损坏 → 拆帧，内容不变） |
+| `session_scan_logs` | 扫描全部会话日志，列出会被 DSH 静默跳过的；`repair: true` 顺手修 |
+
+### 侧栏里会话「莫名消失」先跑这个
+
+```
+session_scan_logs
+```
+
+它只走帧结构 + 解首帧，270 个会话约 0.9 秒。损坏的会话就是那些
+「首帧不是一个 header 行」的——DSH 在 `listArtifacts` 里静默跳过它们，
+所以侧栏看不见、也不报错。
+
+诊断一句话：**首帧解压 >> 1 KB 就是被压成单帧了**。修复用
+`session_repair_log`（或 `session_scan_logs { repair: true }` 批量修），内容逐字节不变，改前备份。
 
 ### 迁移做了什么
 
@@ -56,8 +71,13 @@
 
 ## 验证
 
-`node --test test/move.test.mjs`：6 个用例覆盖多帧解码、拒绝非法输入、dry-run 不写盘、
-改写只动 header、备份可用、缓存失效、二次迁移为 no-op、按目录反查。
+```
+node --test test/log-repair.test.mjs test/membership.test.mjs test/move.test.mjs
+```
+
+20 个用例：多帧解码、拒绝非法输入、dry-run 不写盘、改写只动 header、备份可用、
+缓存失效、二次迁移为 no-op、按目录反查；以及单帧损坏的识别与拆帧修复
+（内容逐字节不变、修复后首帧仍是一行 header）。
 
 ## 许可
 

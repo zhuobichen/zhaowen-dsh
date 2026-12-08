@@ -77,6 +77,23 @@ export function scanZstdFrames(buffer) {
 }
 
 /**
+ * Decompress only the first frame — the cheap health probe.
+ *
+ * DSH reads a session's first line by decoding frame 0 alone and asserting it
+ * holds exactly one line. Comparing that frame's plaintext size against the
+ * header's real size (~200–300 bytes) is how a "whole log in one frame"
+ * corruption is spotted without paying to decode tens of megabytes.
+ * @param {Buffer} buffer - the artifact bytes.
+ * @returns {{bytes:number, plaintext:Buffer, frameCount:number}}
+ */
+export function firstFramePlaintext(buffer) {
+  const { frames } = scanZstdFrames(buffer);
+  if (frames.length === 0) throw new Error('empty or header-less Zstandard session log');
+  const plaintext = zstdDecompressSync(buffer.subarray(frames[0].start, frames[0].end));
+  return { bytes: plaintext.length, plaintext, frameCount: frames.length };
+}
+
+/**
  * Decode every complete frame in file order, keeping each frame separate.
  *
  * The container is NOT just "concatenated frames": DSH requires the FIRST frame
