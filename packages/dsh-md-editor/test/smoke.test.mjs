@@ -386,6 +386,18 @@ test('client: apply registers the preview actions seat and the dock toggle', asy
   assert.equal(typeof byId['md-editor-dock'].component, 'function');
 });
 
+test('client: every React hook it calls is destructured from the module table', async () => {
+  // Regression guard: `useMemo` once reached the dock without being taken off
+  // `React`, which threw at first render and looked like a dead button.
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  const declared = /const \{([^}]*)\} = React/.exec(source)?.[1] ?? '';
+  const available = new Set(declared.split(',').map(name => name.trim()).filter(Boolean));
+  const REACT_HOOKS = ['useState', 'useEffect', 'useMemo', 'useRef', 'useCallback',
+    'useReducer', 'useContext', 'useLayoutEffect', 'useId', 'useSyncExternalStore', 'useTransition'];
+  const missing = REACT_HOOKS.filter(name => new RegExp(`\\b${name}\\s*\\(`).test(source) && !available.has(name));
+  assert.deepEqual(missing, [], `hooks used but not destructured: ${missing.join(', ')}`);
+});
+
 test('client: address parsing round-trips encoded segments and rejects foreign scopes', async () => {
   const { exports } = await loadClient();
   const parsed = exports.parseFileAddress('dsh-resource://file/session/sess-1/D:/%E6%80%BB%E7%AE%A1/a%20b.md');

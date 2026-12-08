@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
 
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect, useRef, useCallback } = React;
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
     const NS = 'mdEditor';
     const API_LOAD = '/dsh-md-editor/api/load';
