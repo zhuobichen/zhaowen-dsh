@@ -246,31 +246,42 @@ window.__ModuleLoader__.load({
   min-width:360px;min-height:240px;
   background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,inherit);
   border:0.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:12px;
-  box-shadow:0 18px 48px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);overflow:hidden;
+  box-shadow:0 18px 48px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);
   font-family:var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);
   animation:mdedit-dock-in .16s ease-out}
 .mdedit-dock[data-maximized="true"]{border-radius:0}
 @keyframes mdedit-dock-in{from{opacity:.5;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
-/* Resize affordances: three edge targets that sit slightly OUTSIDE the frame so
-   the pointer finds them before the window surface does. */
-.mdedit-dock-grip{position:absolute;right:-4px;bottom:-4px;width:22px;height:22px;cursor:nwse-resize;
-  background:transparent;border:0;padding:0;touch-action:none;z-index:2}
-.mdedit-dock-grip::after{content:'';position:absolute;right:7px;bottom:7px;width:9px;height:9px;
+/* Resize affordances: four edges plus the corner, each straddling the frame
+   border from OUTSIDE, so the pointer lands on them before the content does.
+   The frame therefore cannot clip its children; the rounded corners are carried
+   by the head and body instead. */
+.mdedit-dock-grip{position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;cursor:nwse-resize;
+  background:transparent;border:0;padding:0;touch-action:none;z-index:9}
+.mdedit-dock-grip::after{content:'';position:absolute;right:8px;bottom:8px;width:9px;height:9px;
   border-right:2px solid var(--dsw-alias-border-l3,rgba(128,128,128,.55));
   border-bottom:2px solid var(--dsw-alias-border-l3,rgba(128,128,128,.55));border-radius:0 0 2px 0}
-.mdedit-dock[data-maximized="true"] .mdedit-dock-grip{display:none}
-.mdedit-dock-grip-x{position:absolute;right:-4px;top:44px;bottom:22px;width:10px;cursor:ew-resize;
-  background:transparent;border:0;padding:0;touch-action:none}
-.mdedit-dock-grip-y{position:absolute;left:22px;right:22px;bottom:-4px;height:10px;cursor:ns-resize;
-  background:transparent;border:0;padding:0;touch-action:none}
+.mdedit-dock-grip-x{position:absolute;right:-5px;top:40px;bottom:22px;width:10px;cursor:ew-resize;
+  background:transparent;border:0;padding:0;touch-action:none;z-index:9}
+.mdedit-dock-grip-y{position:absolute;left:22px;right:22px;bottom:-5px;height:10px;cursor:ns-resize;
+  background:transparent;border:0;padding:0;touch-action:none;z-index:9}
+.mdedit-dock-grip-l{position:absolute;left:-5px;top:40px;bottom:22px;width:10px;cursor:ew-resize;
+  background:transparent;border:0;padding:0;touch-action:none;z-index:9}
+.mdedit-dock-grip-t{position:absolute;left:22px;right:22px;top:-5px;height:10px;cursor:ns-resize;
+  background:transparent;border:0;padding:0;touch-action:none;z-index:9}
 .mdedit-dock-grip-x:hover{background:linear-gradient(to right,transparent,var(--dsw-alias-border-l2,rgba(128,128,128,.35)))}
+.mdedit-dock-grip-l:hover{background:linear-gradient(to left,transparent,var(--dsw-alias-border-l2,rgba(128,128,128,.35)))}
 .mdedit-dock-grip-y:hover{background:linear-gradient(to bottom,transparent,var(--dsw-alias-border-l2,rgba(128,128,128,.35)))}
+.mdedit-dock-grip-t:hover{background:linear-gradient(to top,transparent,var(--dsw-alias-border-l2,rgba(128,128,128,.35)))}
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip,
 .mdedit-dock[data-maximized="true"] .mdedit-dock-grip-x,
-.mdedit-dock[data-maximized="true"] .mdedit-dock-grip-y{display:none}
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip-y,
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip-l,
+.mdedit-dock[data-maximized="true"] .mdedit-dock-grip-t{display:none}
 .mdedit-dock-head{display:flex;align-items:center;gap:6px;flex:none;height:38px;padding:0 6px 0 12px;
   border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.18));font-size:12px;
-  cursor:grab;user-select:none;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.06))}
-.mdedit-dock[data-maximized="true"] .mdedit-dock-head{cursor:default}
+  cursor:grab;user-select:none;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.06));
+  border-radius:12px 12px 0 0}
+.mdedit-dock[data-maximized="true"] .mdedit-dock-head{cursor:default;border-radius:0}
 .mdedit-dock-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mdedit-dock-grow{flex:1;min-width:0}
 .mdedit-dock-tabs{display:flex;flex:none;gap:2px;padding:6px 10px 0;
@@ -279,7 +290,9 @@ window.__ModuleLoader__.load({
   border-radius:6px 6px 0 0;color:var(--dsw-alias-label-secondary,#666);font-size:12px}
 .mdedit-dock-tab[aria-selected="true"]{color:var(--dsw-alias-label-primary,inherit);
   background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));font-weight:600}
-.mdedit-dock-body{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.mdedit-dock-body{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  border-radius:0 0 12px 12px}
+.mdedit-dock[data-maximized="true"] .mdedit-dock-body{border-radius:0}
 .mdedit-dock-list{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 0}
 .mdedit-dock-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;
   padding:7px 12px;appearance:none;border:0;background:transparent;cursor:pointer;text-align:left;
@@ -1095,8 +1108,13 @@ window.__ModuleLoader__.load({
         window.addEventListener('pointerup', up);
       }, [dock.maximized, dock.x, dock.y, dock.w, dock.h]);
 
-      /** Resize from the corner or one edge; `axes` says which dimensions move. */
-      const startResize = useCallback((event, axes) => {
+      /**
+       * Resize from any edge or the corner. `mode` names the grabbed side:
+       * 'right'/'bottom'/'corner' grow away from the anchor, 'left'/'top' move
+       * the window origin as well, which is what makes dragging that edge feel
+       * like the frame follows the pointer.
+       */
+      const startResize = useCallback((event, mode) => {
         if (dock.maximized) return;
         event.preventDefault();
         event.stopPropagation();
@@ -1104,13 +1122,27 @@ window.__ModuleLoader__.load({
         const startY = event.clientY;
         const startW = dock.w;
         const startH = dock.h;
+        const startLeft = dock.x ?? Math.max(8, window.innerWidth - dock.w - 24);
+        const startTop = dock.y ?? Math.max(8, window.innerHeight - dock.h - 24);
         const move = (moveEvent) => {
+          const dx = moveEvent.clientX - startX;
+          const dy = moveEvent.clientY - startY;
           const patch = {};
-          if (axes !== 'y') {
-            patch.w = Math.max(360, Math.min(window.innerWidth - 16, startW + moveEvent.clientX - startX));
+          if (mode === 'right' || mode === 'corner') {
+            patch.w = Math.max(360, Math.min(window.innerWidth - 16, startW + dx));
           }
-          if (axes !== 'x') {
-            patch.h = Math.max(240, Math.min(window.innerHeight - 16, startH + moveEvent.clientY - startY));
+          if (mode === 'left') {
+            const width = Math.max(360, Math.min(startW + startLeft, startW - dx));
+            patch.w = width;
+            patch.x = Math.max(0, startLeft + (startW - width));
+          }
+          if (mode === 'bottom' || mode === 'corner') {
+            patch.h = Math.max(240, Math.min(window.innerHeight - 16, startH + dy));
+          }
+          if (mode === 'top') {
+            const height = Math.max(240, Math.min(startH + startTop, startH - dy));
+            patch.h = height;
+            patch.y = Math.max(0, startTop + (startH - height));
           }
           dockStore.set(patch);
         };
@@ -1119,10 +1151,11 @@ window.__ModuleLoader__.load({
           window.removeEventListener('pointerup', up);
           document.body.style.cursor = '';
         };
-        document.body.style.cursor = axes === 'x' ? 'ew-resize' : axes === 'y' ? 'ns-resize' : 'nwse-resize';
+        document.body.style.cursor = mode === 'left' || mode === 'right' ? 'ew-resize'
+          : mode === 'top' || mode === 'bottom' ? 'ns-resize' : 'nwse-resize';
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
-      }, [dock.maximized, dock.w, dock.h]);
+      }, [dock.maximized, dock.w, dock.h, dock.x, dock.y]);
 
       if (!dock.open) return null;
 
@@ -1275,16 +1308,24 @@ window.__ModuleLoader__.load({
         'aria-label': labels.title,
       }, [
         h('button', {
-          key: 'grip', type: 'button', className: 'mdedit-dock-grip',
-          'aria-label': 'resize', tabIndex: -1, onPointerDown: (event) => startResize(event, 'both'),
+          key: 'grip-right', type: 'button', className: 'mdedit-dock-grip-x',
+          'aria-label': 'resize width', tabIndex: -1, onPointerDown: (event) => startResize(event, 'right'),
         }),
         h('button', {
-          key: 'grip-x', type: 'button', className: 'mdedit-dock-grip-x',
-          'aria-label': 'resize width', tabIndex: -1, onPointerDown: (event) => startResize(event, 'x'),
+          key: 'grip-left', type: 'button', className: 'mdedit-dock-grip-l',
+          'aria-label': 'resize width', tabIndex: -1, onPointerDown: (event) => startResize(event, 'left'),
         }),
         h('button', {
-          key: 'grip-y', type: 'button', className: 'mdedit-dock-grip-y',
-          'aria-label': 'resize height', tabIndex: -1, onPointerDown: (event) => startResize(event, 'y'),
+          key: 'grip-bottom', type: 'button', className: 'mdedit-dock-grip-y',
+          'aria-label': 'resize height', tabIndex: -1, onPointerDown: (event) => startResize(event, 'bottom'),
+        }),
+        h('button', {
+          key: 'grip-top', type: 'button', className: 'mdedit-dock-grip-t',
+          'aria-label': 'resize height', tabIndex: -1, onPointerDown: (event) => startResize(event, 'top'),
+        }),
+        h('button', {
+          key: 'grip-corner', type: 'button', className: 'mdedit-dock-grip',
+          'aria-label': 'resize', tabIndex: -1, onPointerDown: (event) => startResize(event, 'corner'),
         }),
         head,
         editing === null ? tabs : null,
