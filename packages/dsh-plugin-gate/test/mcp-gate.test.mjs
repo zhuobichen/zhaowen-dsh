@@ -15,7 +15,7 @@ rmSync(TMP, { recursive: true, force: true })
 mkdirSync(TMP, { recursive: true })
 process.env.DSH_HOME = TMP
 
-const { apply } = await import('../index.js')
+const { apply, estimateTokens } = await import('../index.js')
 
 const TOOLS = [
   'ops_bash', 'read', 'write',
@@ -266,6 +266,29 @@ function makeEnv(initialTools = TOOLS) {
 
   f = mk('d-none', undefined)
   check('cwd 规则：没有 cwd 时不误放行', !visible(f, 'mcp__pinky__phone_tap'), JSON.stringify(f))
+}
+
+// ── 场景 E：token 估算要认中文（2026-12-08）──
+//
+// 旧实现是 `JSON.stringify(t).length / 3.3`。JS 不转义非 ASCII，一个汉字只算
+// 1 字符，于是中文多的 schema 被系统性低估（实测腾讯文档 251 个工具 -19.9%）。
+{
+  const asciiOnly = [{ name: 'a', description: 'abcdefghijklmnopqrstuvwxyz', parameters: {} }]
+  const cjkHeavy = [{ name: 'a', description: '中文描述测试用例内容', parameters: {} }]
+
+  const eAscii = estimateTokens(asciiOnly)
+  const eCjk = estimateTokens(cjkHeavy)
+  const oldCjk = Math.round(JSON.stringify(cjkHeavy).length / 3.3)
+
+  check('估算：中文描述确实比旧算法估得高', eCjk > oldCjk, `new=${eCjk} old=${oldCjk}`)
+  // 同样字符数的中文应显著贵于英文。注意别拿太短的比：JSON 骨架（name/parameters）
+  // 的 ASCII 会把差异摊薄，10 个字只差 1.24 倍，100 个字才显出真实比例。
+  const ascii100 = [{ name: 'a', description: 'x'.repeat(100), parameters: {} }]
+  const cjk100 = [{ name: 'a', description: '汉'.repeat(100), parameters: {} }]
+  const ratio = estimateTokens(cjk100) / estimateTokens(ascii100)
+  check('估算：等量中文比英文贵约 2 倍', ratio > 1.8,
+    `cjk=${estimateTokens(cjk100)} ascii=${estimateTokens(ascii100)} ratio=${ratio.toFixed(2)}`)
+  check('估算：空列表为 0', estimateTokens([]) === 0)
 }
 
 const failed = results.filter(([, ok]) => !ok)

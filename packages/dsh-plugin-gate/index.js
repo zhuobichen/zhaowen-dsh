@@ -328,11 +328,40 @@ function saveMcpState(state) {
   }
 }
 
-/** 粗估一批工具定义的 token（字符数 / 3.3），只用来比较大小。 */
-function estimateTokens(list) {
-  let chars = 0
-  for (const t of list) chars += JSON.stringify(t).length
-  return Math.round(chars / 3.3)
+/** 估一批工具定义的 token。
+ *
+ * 旧实现是 `字符数 / 3.3`，2026-12-08 改。问题在于 JS 的 `JSON.stringify`
+ * **不转义非 ASCII**：一个汉字只算 1 字符，而它在 tokenizer 里约 1.45 token，
+ * 英文才约 0.28 token。于是中文越多低估得越狠：
+ *
+ *   腾讯文档 251 个工具   实测 114,262   旧估 91,529（-19.9%）
+ *   其中 doc 模块 47 个   实测  21,443   旧估 17,472（-18.5%）
+ *
+ * 现在按 ASCII / 中文分别计价（和 zhaowen-agent 里 `ctx_audit.py` 同一个模型形状），
+ * 上面两个校准点用 ×1.08 分别落到 113,965（-0.3%）与 21,263（-0.8%）。
+ *
+ * 精度约 ±5%，只用于「值不值得开」的比较，不是计费依据。
+ */
+const AS_CHARS_PER_TOKEN = 3.6
+const CJK_CHARS_PER_TOKEN = 1.45
+const ESTIMATE_SCALE = 1.08
+
+/** CJK 统一表意文字 + 日文假名（与 ctx_audit.py 的判据一致）。 */
+function isCjkCodePoint(code) {
+  return (code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3040 && code <= 0x30ff)
+}
+
+export function estimateTokens(list) {
+  let ascii = 0
+  let cjk = 0
+  for (const t of list) {
+    const s = JSON.stringify(t)
+    for (const ch of s) {
+      if (isCjkCodePoint(ch.codePointAt(0))) cjk += 1
+      else ascii += 1
+    }
+  }
+  return Math.round((ascii / AS_CHARS_PER_TOKEN + cjk / CJK_CHARS_PER_TOKEN) * ESTIMATE_SCALE)
 }
 
 /** 三个元工具共用：返回对象，渲染成 JSON 文本。 */
