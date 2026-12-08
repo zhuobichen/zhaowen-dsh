@@ -32,6 +32,8 @@ window.__ModuleLoader__.load({
     const API_SAVE = '/dsh-md-editor/api/save';
     const API_HISTORY = '/dsh-md-editor/api/history';
     const API_RESTORE = '/dsh-md-editor/api/restore';
+    const API_FILES = '/dsh-md-editor/api/files';
+    const API_LIST = '/dsh-md-editor/api/list';
     const FILE_PREFIX = 'dsh-resource://file/';
     const EDITABLE_SUFFIXES = ['.md', '.markdown', '.mdx', '.txt'];
 
@@ -74,6 +76,19 @@ window.__ModuleLoader__.load({
       'history.restored': '已回滚',
       'history.close': '关闭历史',
       'history.aiHint': 'AI 可用 md_edit_history 工具直接读这些 diff',
+      'dock.button': '文件坞',
+      'dock.title': '跨会话文件坞',
+      'dock.recent': '最近编辑',
+      'dock.browse': '浏览会话',
+      'dock.empty': '还没有编辑过的文件',
+      'dock.loading': '加载中…',
+      'dock.close': '关闭文件坞',
+      'dock.pickSession': '选一个会话，浏览它的工作区',
+      'dock.up': '上一级',
+      'dock.noFiles': '这个目录没有可编辑的文件',
+      'dock.refresh': '刷新',
+      'dock.origin': '来自',
+      'dock.open': '在此编辑',
     };
     const en = {
       'meta.title': 'Markdown editor',
@@ -110,6 +125,19 @@ window.__ModuleLoader__.load({
       'history.restored': 'Restored',
       'history.close': 'Close history',
       'history.aiHint': 'The AI can read these diffs via the md_edit_history tool',
+      'dock.button': 'File dock',
+      'dock.title': 'Cross-session file dock',
+      'dock.recent': 'Recent edits',
+      'dock.browse': 'Browse sessions',
+      'dock.empty': 'No edited files yet',
+      'dock.loading': 'Loading…',
+      'dock.close': 'Close the file dock',
+      'dock.pickSession': 'Pick a session to browse its workspace',
+      'dock.up': 'Up one level',
+      'dock.noFiles': 'No editable files in this directory',
+      'dock.refresh': 'Refresh',
+      'dock.origin': 'from',
+      'dock.open': 'Edit here',
     };
 
     // ------------------------------------------------------------------
@@ -154,6 +182,7 @@ window.__ModuleLoader__.load({
 .mdedit-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
 .mdedit-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4d6bfe);outline-offset:1px}
 .mdedit-btn svg{flex:none;opacity:.75}
+.mdedit-btn-icon{width:28px;padding:0;justify-content:center}
 .mdedit-layer{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;min-height:0;
   background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#222);
   font-family:var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif)}
@@ -206,6 +235,47 @@ window.__ModuleLoader__.load({
 .mdedit-diff-line[data-kind="hunk"]{color:var(--dsw-alias-brand-primary,#4d6bfe);margin-top:6px}
 .mdedit-hist-note{flex:none;padding:5px 12px;color:var(--dsw-alias-label-tertiary,#999);font-size:11px;
   border-top:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.15))}
+
+/* ---- Cross-session file dock (shell.overlay) ---- */
+.mdedit-dock{position:fixed;right:0;top:0;bottom:0;z-index:60;display:flex;flex-direction:column;
+  min-width:320px;max-width:92vw;box-sizing:border-box;
+  background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,inherit);
+  border-left:0.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.3));
+  box-shadow:-14px 0 36px rgba(0,0,0,.10);
+  font-family:var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);
+  animation:mdedit-dock-slide .16s ease-out}
+@keyframes mdedit-dock-slide{from{opacity:.5;transform:translateX(14px)}to{opacity:1;transform:none}}
+.mdedit-dock-grip{position:absolute;left:-3px;top:0;bottom:0;width:7px;cursor:col-resize;
+  background:transparent;border:0;padding:0;touch-action:none}
+.mdedit-dock-grip:hover{background:var(--dsw-alias-border-l2,rgba(128,128,128,.35))}
+.mdedit-dock-head{display:flex;align-items:center;gap:6px;flex:none;height:40px;padding:0 8px 0 14px;
+  border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.18));font-size:12px}
+.mdedit-dock-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mdedit-dock-grow{flex:1;min-width:0}
+.mdedit-dock-tabs{display:flex;flex:none;gap:2px;padding:6px 10px 0;
+  border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.18))}
+.mdedit-dock-tab{appearance:none;border:0;background:transparent;cursor:pointer;padding:5px 10px 7px;
+  border-radius:6px 6px 0 0;color:var(--dsw-alias-label-secondary,#666);font-size:12px}
+.mdedit-dock-tab[aria-selected="true"]{color:var(--dsw-alias-label-primary,inherit);
+  background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));font-weight:600}
+.mdedit-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.mdedit-dock-list{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 0}
+.mdedit-dock-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;
+  padding:7px 12px;appearance:none;border:0;background:transparent;cursor:pointer;text-align:left;
+  color:var(--dsw-alias-label-primary,inherit);font:12px/1.5 inherit}
+.mdedit-dock-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.10))}
+.mdedit-dock-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mdedit-dock-sub{flex:none;color:var(--dsw-alias-label-tertiary,#999);font-size:11px;max-width:42%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mdedit-dock-pick{flex:none;display:flex;gap:6px;padding:8px 10px;align-items:center;font-size:12px}
+.mdedit-dock-select{flex:1;min-width:0;height:26px;box-sizing:border-box;padding:0 6px;font-size:12px;
+  color:var(--dsw-alias-label-primary,inherit);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));
+  border:0.5px solid var(--dsw-alias-border-l2,rgba(128,128,128,.35));border-radius:6px}
+.mdedit-dock-crumb{flex:none;display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:11px;
+  color:var(--dsw-alias-label-secondary,#666);border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(128,128,128,.12))}
+.mdedit-dock-crumb-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.mdedit-dock-empty{flex:1;display:flex;align-items:center;justify-content:center;padding:20px;
+  color:var(--dsw-alias-label-secondary,#666);font-size:12px;text-align:center}
 `;
     const CSS_ID = '@zhuobichen/dsh-md-editor/style';
     function ensureStyles() {
@@ -233,6 +303,42 @@ window.__ModuleLoader__.load({
     const PENCIL = ['M11.2 1.8l3 3L5.1 13.9 2 14.4l.5-3.1z', 'M9.5 3.5l3 3'];
     const XMARK = ['M4.2 4.2l7.6 7.6', 'M11.8 4.2l-7.6 7.6'];
     const CLOCK = ['M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8z', 'M8 4.5V8l2.4 1.6'];
+    const DOCK_ICON = ['M2 3.5h12v9H2z', 'M9.5 3.5v9', 'M11 6.5h1.5M11 9h1.5'];
+
+    /**
+     * Editor copy resolved against the live translator. A getter rather than a
+     * snapshot: the editor may live in another React root, and a locale switch
+     * must reach it on the next render.
+     */
+    function editorLabelsOf(t) {
+      return {
+        title: tr(t, 'editor.title', zh['editor.title']),
+        save: tr(t, 'editor.save', zh['editor.save']),
+        saving: tr(t, 'editor.saving', zh['editor.saving']),
+        saved: tr(t, 'editor.saved', zh['editor.saved']),
+        close: tr(t, 'editor.close', zh['editor.close']),
+        loading: tr(t, 'editor.loading', zh['editor.loading']),
+        hint: tr(t, 'editor.hint', zh['editor.hint']),
+        dirty: tr(t, 'editor.dirty', zh['editor.dirty']),
+        lines: tr(t, 'editor.lines', zh['editor.lines']),
+        chars: tr(t, 'editor.chars', zh['editor.chars']),
+        conflictText: tr(t, 'conflict.text', zh['conflict.text']),
+        conflictReload: tr(t, 'conflict.reload', zh['conflict.reload']),
+        conflictOverwrite: tr(t, 'conflict.overwrite', zh['conflict.overwrite']),
+        confirmDiscard: tr(t, 'confirm.discard', zh['confirm.discard']),
+        errorLoad: tr(t, 'error.load', zh['error.load']),
+        errorSave: tr(t, 'error.save', zh['error.save']),
+        retry: tr(t, 'error.retry', zh['error.retry']),
+        histTitle: tr(t, 'history.title', zh['history.title']),
+        histEmpty: tr(t, 'history.empty', zh['history.empty']),
+        histLoading: tr(t, 'history.loading', zh['history.loading']),
+        histBack: tr(t, 'history.back', zh['history.back']),
+        histRestore: tr(t, 'history.restore', zh['history.restore']),
+        restoreConfirm: tr(t, 'history.restoreConfirm', zh['history.restoreConfirm']),
+        histClose: tr(t, 'history.close', zh['history.close']),
+        histAiHint: tr(t, 'history.aiHint', zh['history.aiHint']),
+      };
+    }
 
     // ------------------------------------------------------------------
     // History panel: revision list → per-revision diff → restore. Reads the
@@ -651,33 +757,7 @@ window.__ModuleLoader__.load({
       // resolves copy through this on every render, so a live locale switch
       // reaches it too.
       const labelsRef = useRef(null);
-      labelsRef.current = () => ({
-        title: tr(t, 'editor.title', zh['editor.title']),
-        save: tr(t, 'editor.save', zh['editor.save']),
-        saving: tr(t, 'editor.saving', zh['editor.saving']),
-        saved: tr(t, 'editor.saved', zh['editor.saved']),
-        close: tr(t, 'editor.close', zh['editor.close']),
-        loading: tr(t, 'editor.loading', zh['editor.loading']),
-        hint: tr(t, 'editor.hint', zh['editor.hint']),
-        dirty: tr(t, 'editor.dirty', zh['editor.dirty']),
-        lines: tr(t, 'editor.lines', zh['editor.lines']),
-        chars: tr(t, 'editor.chars', zh['editor.chars']),
-        conflictText: tr(t, 'conflict.text', zh['conflict.text']),
-        conflictReload: tr(t, 'conflict.reload', zh['conflict.reload']),
-        conflictOverwrite: tr(t, 'conflict.overwrite', zh['conflict.overwrite']),
-        confirmDiscard: tr(t, 'confirm.discard', zh['confirm.discard']),
-        errorLoad: tr(t, 'error.load', zh['error.load']),
-        errorSave: tr(t, 'error.save', zh['error.save']),
-        retry: tr(t, 'error.retry', zh['error.retry']),
-        histTitle: tr(t, 'history.title', zh['history.title']),
-        histEmpty: tr(t, 'history.empty', zh['history.empty']),
-        histLoading: tr(t, 'history.loading', zh['history.loading']),
-        histBack: tr(t, 'history.back', zh['history.back']),
-        histRestore: tr(t, 'history.restore', zh['history.restore']),
-        restoreConfirm: tr(t, 'history.restoreConfirm', zh['history.restoreConfirm']),
-        histClose: tr(t, 'history.close', zh['history.close']),
-        histAiHint: tr(t, 'history.aiHint', zh['history.aiHint']),
-      });
+      labelsRef.current = () => editorLabelsOf(t);
 
       const unmountNow = useCallback((mount) => {
         // Deferred: React forbids synchronous unmount of one root during
@@ -793,6 +873,333 @@ window.__ModuleLoader__.load({
       ]);
     }
 
+    // ------------------------------------------------------------------
+    // Cross-session file dock.
+    //
+    // Every session's right sidebar is its own world: a file you edited under
+    // session A is unreachable while session B is in front. This dock lives in
+    // the frame-wide `shell.overlay` seat instead — outside every session's
+    // tree — and reads the edit-history index, which is global. Open it once
+    // and every session's recently edited markdown is one click away, no
+    // session switching.
+    // ------------------------------------------------------------------
+    const DOCK_STORE_KEY = 'dsh.md-editor.dock.v1';
+
+    const dockStore = (() => {
+      let state = { open: false, width: 520 };
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(DOCK_STORE_KEY) : null;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (typeof parsed?.open === 'boolean') state.open = parsed.open;
+          if (typeof parsed?.width === 'number' && parsed.width >= 320) state.width = parsed.width;
+        }
+      } catch { /* private mode or corrupt value: keep defaults */ }
+      const listeners = new Set();
+      return {
+        get: () => state,
+        set: (patch) => {
+          state = { ...state, ...patch };
+          try {
+            if (typeof localStorage !== 'undefined') localStorage.setItem(DOCK_STORE_KEY, JSON.stringify(state));
+          } catch { /* persistence is best-effort */ }
+          for (const listener of listeners) listener();
+        },
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => { listeners.delete(listener); };
+        },
+      };
+    })();
+
+    function useDock() {
+      const [snapshot, setSnapshot] = useState(dockStore.get());
+      useEffect(() => dockStore.subscribe(() => setSnapshot(dockStore.get())), []);
+      return snapshot;
+    }
+
+    const basenameOf = (path) => {
+      const name = String(path).replaceAll('\\', '/').split('/').pop();
+      return name === undefined || name === '' ? String(path) : name;
+    };
+
+    /** One editable file addressed by the session whose workspace resolves it. */
+    function FileDock({ t, useSessions }) {
+      const dock = useDock();
+      const [tab, setTab] = useState('recent');
+      const [files, setFiles] = useState([]);
+      const [phase, setPhase] = useState('loading');
+      const [error, setError] = useState('');
+      const [editing, setEditing] = useState(null);
+      const [browseSession, setBrowseSession] = useState('');
+      const [dirPath, setDirPath] = useState('.');
+      const [entries, setEntries] = useState([]);
+      const [browsePhase, setBrowsePhase] = useState('idle');
+      const [browseError, setBrowseError] = useState('');
+      const mountedRef = useRef(true);
+      useEffect(() => () => { mountedRef.current = false; }, []);
+
+      const byId = useSessions(store => store.byId);
+
+      const labels = useMemo(() => ({
+        title: tr(t, 'dock.title', zh['dock.title']),
+        recent: tr(t, 'dock.recent', zh['dock.recent']),
+        browse: tr(t, 'dock.browse', zh['dock.browse']),
+        empty: tr(t, 'dock.empty', zh['dock.empty']),
+        loading: tr(t, 'dock.loading', zh['dock.loading']),
+        close: tr(t, 'dock.close', zh['dock.close']),
+        pickSession: tr(t, 'dock.pickSession', zh['dock.pickSession']),
+        up: tr(t, 'dock.up', zh['dock.up']),
+        noFiles: tr(t, 'dock.noFiles', zh['dock.noFiles']),
+        refresh: tr(t, 'dock.refresh', zh['dock.refresh']),
+        origin: tr(t, 'dock.origin', zh['dock.origin']),
+        open: tr(t, 'dock.open', zh['dock.open']),
+      }), [t]);
+
+      const editorLabels = useMemo(() => editorLabelsOf(t), [t]);
+
+      // Sessions worth browsing: real conversations, newest activity first.
+      const sessionList = useMemo(() => Object.values(byId ?? {})
+        .filter(row => row?.origin !== 'subagent')
+        .sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0)), [byId]);
+
+      const titleOfSession = useCallback((sessionId) => {
+        const row = sessionId === null || sessionId === undefined ? undefined : byId?.[sessionId];
+        return row?.displayTitle ?? String(sessionId ?? '—').slice(0, 8);
+      }, [byId]);
+
+      const loadFiles = useCallback(async () => {
+        setPhase('loading');
+        setError('');
+        try {
+          const res = await fetch(API_FILES + '?limit=80', { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          if (!data || data.ok !== true) {
+            setError((data && (data.error || data.code)) || ('HTTP ' + res.status));
+            setPhase('error');
+            return;
+          }
+          setFiles(Array.isArray(data.files) ? data.files : []);
+          setPhase('ready');
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setError(String((err && err.message) || err));
+          setPhase('error');
+        }
+      }, []);
+
+      const browse = useCallback(async (sessionId, path) => {
+        if (typeof sessionId !== 'string' || sessionId.length === 0) return;
+        setBrowsePhase('loading');
+        setBrowseError('');
+        try {
+          const url = API_LIST + '?sessionId=' + encodeURIComponent(sessionId)
+            + '&path=' + encodeURIComponent(path);
+          const res = await fetch(url, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          if (!data || data.ok !== true) {
+            setBrowseError((data && (data.error || data.code)) || ('HTTP ' + res.status));
+            setBrowsePhase('error');
+            return;
+          }
+          setEntries(Array.isArray(data.entries) ? data.entries : []);
+          setDirPath(path);
+          setBrowsePhase('ready');
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setBrowseError(String((err && err.message) || err));
+          setBrowsePhase('error');
+        }
+      }, []);
+
+      // Refresh the recent list whenever the dock becomes visible.
+      useEffect(() => {
+        if (dock.open && tab === 'recent') void loadFiles();
+      }, [dock.open, tab, loadFiles]);
+
+      // A session picked for browsing starts at its workspace root.
+      useEffect(() => {
+        if (tab !== 'browse' || browseSession === '') return;
+        void browse(browseSession, '.');
+      }, [tab, browseSession, browse]);
+
+      // Close with Escape, but never out from under an unsaved edit.
+      useEffect(() => {
+        if (!dock.open) return undefined;
+        const onKey = (event) => {
+          if (event.key !== 'Escape' || editing !== null) return;
+          dockStore.set({ open: false });
+        };
+        document.addEventListener('keydown', onKey, true);
+        return () => document.removeEventListener('keydown', onKey, true);
+      }, [dock.open, editing]);
+
+      const startResize = useCallback((event) => {
+        event.preventDefault();
+        const move = (moveEvent) => {
+          const width = Math.round(window.innerWidth - moveEvent.clientX);
+          const clamped = Math.max(320, Math.min(Math.round(window.innerWidth * 0.92), width));
+          dockStore.set({ width: clamped });
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      }, []);
+
+      if (!dock.open) return null;
+
+      const parentPathOf = (path) => {
+        const normalized = String(path).replaceAll('\\', '/');
+        const cut = normalized.lastIndexOf('/');
+        if (cut <= 0) return '.';
+        return normalized.slice(0, cut);
+      };
+
+      const head = h('div', { className: 'mdedit-dock-head' }, [
+        h('span', { key: 't', className: 'mdedit-dock-title' }, labels.title),
+        h('span', { key: 'g', className: 'mdedit-dock-grow' }),
+        h('button', {
+          key: 'x', type: 'button', className: 'mdedit-ib',
+          onClick: () => dockStore.set({ open: false }),
+          'aria-label': labels.close, title: labels.close,
+        }, [glyph(XMARK, 12)]),
+      ]);
+
+      const tabs = h('div', { className: 'mdedit-dock-tabs', role: 'tablist' }, [
+        h('button', {
+          key: 'recent', type: 'button', role: 'tab', className: 'mdedit-dock-tab',
+          'aria-selected': tab === 'recent',
+          onClick: () => setTab('recent'),
+        }, labels.recent),
+        h('button', {
+          key: 'browse', type: 'button', role: 'tab', className: 'mdedit-dock-tab',
+          'aria-selected': tab === 'browse',
+          onClick: () => setTab('browse'),
+        }, labels.browse),
+      ]);
+
+      let body;
+      if (editing !== null) {
+        body = h(EditorLayer, {
+          file: editing,
+          getLabels: () => editorLabels,
+          onClose: () => setEditing(null),
+        });
+      } else if (tab === 'recent') {
+        body = phase === 'loading'
+          ? h('div', { className: 'mdedit-dock-empty' }, labels.loading)
+          : phase === 'error'
+            ? h('div', { className: 'mdedit-dock-empty' }, [
+              h('span', { key: 'm' }, error + ' '),
+              h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void loadFiles(); } }, labels.refresh),
+            ])
+            : files.length === 0
+              ? h('div', { className: 'mdedit-dock-empty' }, labels.empty)
+              : h('div', { className: 'mdedit-dock-list' }, files.map(file => h('button', {
+                key: file.path + ':' + String(file.sessionId),
+                type: 'button',
+                className: 'mdedit-dock-row',
+                title: file.path,
+                onClick: () => setEditing({ sessionId: file.sessionId, path: file.path }),
+              }, [
+                h('span', { key: 'n', className: 'mdedit-dock-name' }, basenameOf(file.path)),
+                h('span', { key: 's', className: 'mdedit-dock-sub' },
+                  labels.origin + ' ' + titleOfSession(file.sessionId) + ' · ' + file.revisions),
+              ])));
+      } else {
+        const picker = h('div', { className: 'mdedit-dock-pick' }, [
+          h('select', {
+            key: 'sel',
+            className: 'mdedit-dock-select',
+            value: browseSession,
+            onChange: (event) => { setBrowseSession(event.target.value); },
+          }, [
+            h('option', { key: '', value: '' }, labels.pickSession),
+            ...sessionList.map(row => h('option', { key: row.id, value: row.id }, row.displayTitle)),
+          ]),
+        ]);
+        const crumb = browseSession === '' ? null : h('div', { className: 'mdedit-dock-crumb' }, [
+          h('button', {
+            key: 'up', type: 'button', className: 'mdedit-ib',
+            disabled: dirPath === '.',
+            onClick: () => { void browse(browseSession, parentPathOf(dirPath)); },
+          }, '↑ ' + labels.up),
+          h('span', { key: 'p', className: 'mdedit-dock-crumb-path', title: dirPath }, dirPath),
+        ]);
+        const listing = browseSession === ''
+          ? h('div', { className: 'mdedit-dock-empty' }, labels.pickSession)
+          : browsePhase === 'loading'
+            ? h('div', { className: 'mdedit-dock-empty' }, labels.loading)
+            : browsePhase === 'error'
+              ? h('div', { className: 'mdedit-dock-empty' }, [
+                h('span', { key: 'm' }, browseError + ' '),
+                h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void browse(browseSession, dirPath); } }, labels.refresh),
+              ])
+              : entries.length === 0
+                ? h('div', { className: 'mdedit-dock-empty' }, labels.noFiles)
+                : h('div', { className: 'mdedit-dock-list' }, entries.map(entry => h('button', {
+                  key: entry.name,
+                  type: 'button',
+                  className: 'mdedit-dock-row',
+                  title: entry.name,
+                  onClick: () => {
+                    if (entry.type === 'directory') {
+                      void browse(browseSession, dirPath === '.' ? entry.name : dirPath + '/' + entry.name);
+                    } else {
+                      setEditing({
+                        sessionId: browseSession,
+                        path: dirPath === '.' ? entry.name : dirPath + '/' + entry.name,
+                      });
+                    }
+                  },
+                }, [
+                  h('span', { key: 'n', className: 'mdedit-dock-name' },
+                    (entry.type === 'directory' ? '📁 ' : '📄 ') + entry.name),
+                ])));
+        body = h('div', { className: 'mdedit-dock-body' }, [picker, crumb, listing].filter(Boolean));
+      }
+
+      return h('aside', {
+        className: 'mdedit-dock',
+        'data-mdedit-dock': true,
+        style: { width: dock.width + 'px' },
+        'aria-label': labels.title,
+      }, [
+        h('button', {
+          key: 'grip', type: 'button', className: 'mdedit-dock-grip',
+          'aria-label': 'resize', tabIndex: -1, onPointerDown: startResize,
+        }),
+        head,
+        editing === null ? tabs : null,
+        editing === null ? body : h('div', { className: 'mdedit-dock-body' }, body),
+      ].filter(Boolean));
+    }
+
+    /**
+     * Footer toggle: opens the frame-wide cross-session dock. The host's foot
+     * passes `wide`; a collapsed rail gets the glyph alone so the row keeps its
+     * height and the label never clips.
+     */
+    function DockToggle({ t, wide }) {
+      const dock = useDock();
+      const label = tr(t, 'dock.button', zh['dock.button']);
+      const title = tr(t, 'dock.title', zh['dock.title']);
+      return h('button', {
+        type: 'button',
+        className: 'mdedit-btn' + (wide === false ? ' mdedit-btn-icon' : ''),
+        'data-mdedit-dock-toggle': true,
+        'aria-pressed': dock.open,
+        'aria-label': title,
+        title,
+        onClick: () => dockStore.set({ open: !dock.open }),
+      }, wide === false ? [glyph(DOCK_ICON, 14)] : [glyph(DOCK_ICON, 12), label]);
+    }
+
     function apply(ctx) {
       ensureStyles();
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'md-editor: dictionaries');
@@ -802,6 +1209,21 @@ window.__ModuleLoader__.load({
         order: 50,
         locale: NS,
       }, EditButton));
+      // The cross-session dock: a footer toggle plus a frame-wide floating
+      // panel. Both are root-scope seats, so they outlive every session and
+      // every session's recently edited files stay one click away.
+      ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+        name: 'sidebar.footer.action',
+        id: 'md-editor-dock',
+        order: 20,
+        locale: NS,
+      }, DockToggle));
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'md-editor-dock',
+        order: 40,
+        locale: NS,
+      }, FileDock));
     }
 
     exports.apply = apply;

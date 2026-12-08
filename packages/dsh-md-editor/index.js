@@ -52,6 +52,8 @@ const ROUTE_LOAD = '/dsh-md-editor/api/load';
 const ROUTE_SAVE = '/dsh-md-editor/api/save';
 const ROUTE_HISTORY = '/dsh-md-editor/api/history';
 const ROUTE_RESTORE = '/dsh-md-editor/api/restore';
+const ROUTE_FILES = '/dsh-md-editor/api/files';
+const ROUTE_LIST = '/dsh-md-editor/api/list';
 /** Request body cap for one save; generous for prose, bounded for memory. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 /** Files larger than this are refused for editing (the preview still reads them). */
@@ -300,6 +302,58 @@ export function apply(ctx) {
       }
     },
   }), 'md-editor: save route');
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: ROUTE_FILES,
+    handler: async (req, res) => {
+      if (rejectUnauthorized(req, res)) return;
+      if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'GET required' }); return; }
+      try {
+        const url = new URL(String(req.url ?? '/'), 'http://localhost');
+        const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+        // Every file the editor has ever saved, across every session: the
+        // cross-session entry point for the floating dock.
+        sendJson(res, 200, { ok: true, files: listTrackedFiles(limit) });
+      } catch (error) {
+        sendJson(res, 200, { ok: false, code: errorCode(error), error: errorMessage(error) });
+      }
+    },
+  }), 'md-editor: files route');
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: ROUTE_LIST,
+    handler: async (req, res) => {
+      if (rejectUnauthorized(req, res)) return;
+      if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'GET required' }); return; }
+      const url = new URL(String(req.url ?? '/'), 'http://localhost');
+      const sessionId = url.searchParams.get('sessionId') ?? '';
+      const path = url.searchParams.get('path') || '.';
+      try {
+        if (typeof sessionId !== 'string' || sessionId.length === 0) {
+          sendJson(res, 400, { ok: false, code: 'bad-request', error: 'sessionId is required' });
+          return;
+        }
+        const { cwd } = await workspaceContextOf(sessionId);
+        const target = await ctx.fs.resolve(path, { cwd });
+        const info = await ctx.fs.stat(target);
+        if (info === undefined) { sendJson(res, 200, { ok: false, code: 'not-found', error: 'no such directory' }); return; }
+        if (info.type !== 'directory') { sendJson(res, 200, { ok: false, code: 'not-directory', error: 'not a directory' }); return; }
+        const children = await ctx.fs.listDir(target);
+        // Only what the dock can act on: subdirectories and editable text files.
+        const entries = children
+          .filter(entry => entry.type === 'directory' || (entry.type === 'file' && isTrackedPath(entry.name)))
+          .map(entry => ({ name: entry.name, type: entry.type, ...(entry.size === undefined ? {} : { size: entry.size }) }))
+          .sort((left, right) => (left.type === right.type
+            ? left.name.localeCompare(right.name)
+            : left.type === 'directory' ? -1 : 1));
+        sendJson(res, 200, { ok: true, path: ctx.fs.processPath(target), entries });
+      } catch (error) {
+        sendJson(res, 200, { ok: false, code: errorCode(error), error: errorMessage(error) });
+      }
+    },
+  }), 'md-editor: list route');
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

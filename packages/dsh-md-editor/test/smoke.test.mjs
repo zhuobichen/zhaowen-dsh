@@ -34,7 +34,7 @@ function fakeRes() {
   };
 }
 
-function makeHostCtx(files, { rejection, noFence, policy } = {}) {
+function makeHostCtx(files, { rejection, noFence, policy, dirs = {} } = {}) {
   const routes = new Map();
   const writes = [];
   const observed = [];
@@ -57,9 +57,20 @@ function makeHostCtx(files, { rejection, noFence, policy } = {}) {
     fs: {
       async resolve(path) { return { targetKey: path, displayPath: path }; },
       async stat(target) {
+        const dir = dirs[target.targetKey];
+        if (dir !== undefined) return { type: 'directory', version: 'd1' };
         const f = store.get(target.targetKey);
         if (!f) return undefined;
         return { type: f.type ?? 'file', version: f.version, size: Buffer.byteLength(f.text ?? '') };
+      },
+      async listDir(target) {
+        const entries = dirs[target.targetKey] ?? [];
+        return entries.map(entry => ({
+          name: entry.name,
+          type: entry.type,
+          target: { targetKey: target.targetKey.replace(/\/?$/, '/') + entry.name, displayPath: entry.name },
+          ...(entry.size === undefined ? {} : { size: entry.size }),
+        }));
       },
       async readBytes(target) { return Buffer.from(store.get(target.targetKey).text ?? ''); },
       async writeText(target, content, intent, signal, gotPolicy) {
@@ -244,6 +255,48 @@ test('host: restore writes the revision after-text and records the reverse chang
   assert.equal(writes.length, 2);
 });
 
+test('host: files route lists every session’s edited files with its session id', async () => {
+  const { apply } = await loadHost();
+  const unique = 'cross-' + Date.now().toString(36) + '.md';
+  const { ctx, routes } = makeHostCtx({ [unique]: { text: 'a', version: 'v1' } });
+  apply(ctx);
+  await routes.get('/dsh-md-editor/api/save').handler(fakeReq({
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 'session-A', path: unique, content: 'b', baseVersion: 'v1' }),
+  }), fakeRes());
+  const res = fakeRes();
+  await routes.get('/dsh-md-editor/api/files').handler(fakeReq({ url: '/dsh-md-editor/api/files' }), res);
+  const data = res.json();
+  assert.equal(data.ok, true);
+  const row = data.files.find(file => file.path.endsWith(unique));
+  assert.ok(row !== undefined);
+  // The dock names this session when it loads the file, so editing needs no switch.
+  assert.equal(row.sessionId, 'session-A');
+});
+
+test('host: list route returns subdirectories plus editable files only', async () => {
+  const { apply } = await loadHost();
+  const { ctx, routes } = makeHostCtx({}, {
+    dirs: {
+      '/work': [
+        { name: 'notes', type: 'directory' },
+        { name: 'docs', type: 'directory' },
+        { name: 'readme.md', type: 'file', size: 10 },
+        { name: 'photo.png', type: 'file', size: 99 },
+      ],
+    },
+  });
+  ctx.fs.resolve = async (path) => ({ targetKey: '/work', displayPath: path });
+  apply(ctx);
+  const res = fakeRes();
+  await routes.get('/dsh-md-editor/api/list').handler(fakeReq({ url: '/dsh-md-editor/api/list?sessionId=s&path=.' }), res);
+  const data = res.json();
+  assert.equal(data.ok, true);
+  const names = data.entries.map(entry => entry.name);
+  assert.deepEqual(names, ['docs', 'notes', 'readme.md']);
+  assert.equal(data.entries[2].type, 'file');
+});
+
 test('host: read-only sandbox denial surfaces as an error, not a write', async () => {
   const { apply } = await loadHost();
   const { ctx, routes, writes } = makeHostCtx({ 'a.md': { text: 'x', version: 'v1' } });
@@ -294,23 +347,26 @@ test('client: module id equals package name and declares slots/locale inject', a
   assert.equal(typeof exports.apply, 'function');
 });
 
-test('client: apply registers the actions-seat entry under our own id', async () => {
+test('client: apply registers the preview actions seat and the frame-wide dock seats', async () => {
   const { exports } = await loadClient();
   const registered = [];
-  const effects = [];
+  const seats = [];
   const ctx = {
-    effect: (fn, label) => { effects.push(label); return fn(); },
+    effect: (fn) => fn(),
     locale: { register: () => () => {} },
     slots: {
-      inject: (seat, cb) => { assert.equal(seat, 'sidebar.right.tab.document.actions'); cb(); },
+      inject: (seat, cb) => { seats.push(seat); cb(); },
       register: (options, component) => { registered.push({ options, component }); return () => {}; },
     },
   };
   exports.apply(ctx);
-  assert.equal(registered.length, 1);
-  assert.equal(registered[0].options.id, 'md-editor');
-  assert.equal(registered[0].options.locale, 'mdEditor');
-  assert.equal(typeof registered[0].component, 'function');
+  assert.deepEqual(seats, ['sidebar.right.tab.document.actions', 'sidebar.footer.action', 'shell.overlay']);
+  const byId = Object.fromEntries(registered.map(row => [row.options.id, row]));
+  assert.equal(byId['md-editor'].options.locale, 'mdEditor');
+  assert.equal(typeof byId['md-editor'].component, 'function');
+  // The cross-session dock lives in root-scope seats, so it outlives any one session.
+  assert.equal(typeof byId['md-editor-dock'].component, 'function');
+  assert.equal(registered.filter(row => row.options.id === 'md-editor-dock').length, 2);
 });
 
 test('client: address parsing round-trips encoded segments and rejects foreign scopes', async () => {

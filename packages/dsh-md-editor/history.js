@@ -236,7 +236,13 @@ export function listTrackedFiles(limit = 50) {
       const rows = readIndex(dir);
       if (rows.length === 0) continue;
       const last = rows[rows.length - 1];
-      out.push({ path: last.path, revisions: rows.length, lastAt: last.at, lastId: last.id });
+      out.push({
+        path: last.path,
+        sessionId: last.sessionId ?? null,
+        revisions: rows.length,
+        lastAt: last.at,
+        lastId: last.id,
+      });
     } catch { /* skip unreadable dir */ }
   }
   out.sort((left, right) => String(right.lastAt).localeCompare(String(left.lastAt)));
