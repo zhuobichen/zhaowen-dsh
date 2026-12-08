@@ -29,7 +29,6 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useCallback, useRef } = react
 
     const BASE = '/dsh-session-finder'
-    const TAB_ID = 'session-finder-main'
     const PANEL_ID = 'session-finder-view'
     const TAB_LABEL = '检索'
 
@@ -352,19 +351,9 @@ html[data-ds-dark-theme] .sf-err{color:#f0b4b4}
         }
       }
 
-      try {
-        ctx.slots.inject('conversation.view', function () {
-          return ctx.slots.register(
-            { name: 'conversation.view', id: TAB_ID, order: 27, label: function () { return TAB_LABEL } },
-            function (props) {
-              return el(Panel, Object.assign({}, props, { openSession }))
-            },
-          )
-        })
-      } catch {
-        /* 标签注册失败不影响侧栏入口 */
-      }
-
+      // 只在侧栏面板列表里开一个入口（order 56，紧跟 IG5 逆向工作台）。
+      // 会话上方那排「对话 / 轨迹 / …」标签不再放检索——那里是每个会话自己的视图，
+      // 检索是全局面板，混进去反而占位置（用户明确要求）。
       try {
         ctx.slots.inject('sidebar.panellist', function () {
           return ctx.slots.register(
