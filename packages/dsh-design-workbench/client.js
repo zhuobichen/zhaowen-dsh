@@ -39,9 +39,9 @@ window.__ModuleLoader__.load({
 
     const DEMOS = {
 
-      'gl-iart-ai-web-animation-skills': `<!doctype html><html><head><meta charset="utf-8"><style>
+      'gl-iart-ai-web-animation-skills': `<html><body style="margin:0;background:#07080d;overflow:hidden"><style>
 html,body{margin:0;width:760px;height:460px;overflow:hidden;background:#07080d;font-family:Inter,system-ui,sans-serif}
-.scene{position:absolute;inset:0;overflow:hidden}
+.scene{position:absolute;inset:0;overflow:hidden;background:#07080d}
 /* 背景：三团彩色光斑缓慢漂移——这是「被折射的内容」 */
 .bg{position:absolute;inset:-20%;
   background-image:linear-gradient(rgba(255,255,255,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.13) 1px,transparent 1px);
@@ -99,7 +99,7 @@ html,body{margin:0;width:760px;height:460px;overflow:hidden;background:#07080d;f
 .label{position:absolute;left:30px;bottom:26px;color:#fff;font-weight:800;font-size:19px;letter-spacing:.02em;
   text-shadow:0 1px 14px rgba(0,0,0,.55)}
 .label small{display:block;font-weight:500;font-size:10.5px;letter-spacing:.24em;opacity:.72;margin-top:5px}
-</style></head><body>
+</style>
 <svg width="0" height="0" style="position:absolute"><filter id="lg" x="-20%" y="-20%" width="140%" height="140%">
   <feTurbulence type="fractalNoise" baseFrequency="0.006 0.011" numOctaves="2" seed="7" result="n">
     <animate attributeName="baseFrequency" dur="17s"
