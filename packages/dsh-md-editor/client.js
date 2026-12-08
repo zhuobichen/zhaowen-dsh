@@ -34,6 +34,7 @@ window.__ModuleLoader__.load({
     const API_RESTORE = '/dsh-md-editor/api/restore';
     const API_FILES = '/dsh-md-editor/api/files';
     const API_LIST = '/dsh-md-editor/api/list';
+    const API_SESSIONS = '/dsh-md-editor/api/sessions';
     const FILE_PREFIX = 'dsh-resource://file/';
     const EDITABLE_SUFFIXES = ['.md', '.markdown', '.mdx', '.txt'];
 
@@ -912,10 +913,11 @@ window.__ModuleLoader__.load({
       };
     })();
 
-    function useDock() {
-      const [snapshot, setSnapshot] = useState(dockStore.get());
-      useEffect(() => dockStore.subscribe(() => setSnapshot(dockStore.get())), []);
-      return snapshot;
+    /** The dock's remembered width; the open state belongs to the toggle. */
+    function useDockWidth() {
+      const [state, setState] = useState(dockStore.get());
+      useEffect(() => dockStore.subscribe(() => setState(dockStore.get())), []);
+      return state.width;
     }
 
     const basenameOf = (path) => {
@@ -923,14 +925,20 @@ window.__ModuleLoader__.load({
       return name === undefined || name === '' ? String(path) : name;
     };
 
-    /** One editable file addressed by the session whose workspace resolves it. */
-    function FileDock({ t, useSessions }) {
-      const dock = useDock();
+    /**
+     * One editable file addressed by the session whose workspace resolves it.
+     * Mounted by {@link DockToggle} into a frame-level container, so it exists
+     * outside every column and every session's scroll container.
+     */
+    function FileDock({ getT, onClose }) {
+      const t = getT();
+      const width = useDockWidth();
       const [tab, setTab] = useState('recent');
       const [files, setFiles] = useState([]);
       const [phase, setPhase] = useState('loading');
       const [error, setError] = useState('');
       const [editing, setEditing] = useState(null);
+      const [sessions, setSessions] = useState([]);
       const [browseSession, setBrowseSession] = useState('');
       const [dirPath, setDirPath] = useState('.');
       const [entries, setEntries] = useState([]);
@@ -938,8 +946,6 @@ window.__ModuleLoader__.load({
       const [browseError, setBrowseError] = useState('');
       const mountedRef = useRef(true);
       useEffect(() => () => { mountedRef.current = false; }, []);
-
-      const byId = useSessions(store => store.byId);
 
       const labels = useMemo(() => ({
         title: tr(t, 'dock.title', zh['dock.title']),
@@ -958,15 +964,28 @@ window.__ModuleLoader__.load({
 
       const editorLabels = useMemo(() => editorLabelsOf(t), [t]);
 
-      // Sessions worth browsing: real conversations, newest activity first.
-      const sessionList = useMemo(() => Object.values(byId ?? {})
-        .filter(row => row?.origin !== 'subagent')
-        .sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0)), [byId]);
+      // Sessions the dock can browse: live ones, newest workspace first. The
+      // list comes from the Host, so the dock needs no client session service.
+      const sessionList = useMemo(() => sessions
+        .slice()
+        .sort((left, right) => String(left.cwd ?? '').localeCompare(String(right.cwd ?? ''))), [sessions]);
 
       const titleOfSession = useCallback((sessionId) => {
-        const row = sessionId === null || sessionId === undefined ? undefined : byId?.[sessionId];
-        return row?.displayTitle ?? String(sessionId ?? '—').slice(0, 8);
-      }, [byId]);
+        const row = sessions.find(session => session.id === sessionId);
+        if (row?.cwd) return basenameOf(row.cwd);
+        return String(sessionId ?? '—').slice(0, 8);
+      }, [sessions]);
+
+      const loadSessions = useCallback(async () => {
+        try {
+          const res = await fetch(API_SESSIONS, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          setSessions(data && data.ok === true && Array.isArray(data.sessions) ? data.sessions : []);
+        } catch {
+          if (mountedRef.current) setSessions([]);
+        }
+      }, []);
 
       const loadFiles = useCallback(async () => {
         setPhase('loading');
@@ -1016,8 +1035,9 @@ window.__ModuleLoader__.load({
 
       // Refresh the recent list whenever the dock becomes visible.
       useEffect(() => {
-        if (dock.open && tab === 'recent') void loadFiles();
-      }, [dock.open, tab, loadFiles]);
+        void loadSessions();
+        void loadFiles();
+      }, [tab, loadFiles, loadSessions]);
 
       // A session picked for browsing starts at its workspace root.
       useEffect(() => {
@@ -1027,20 +1047,19 @@ window.__ModuleLoader__.load({
 
       // Close with Escape, but never out from under an unsaved edit.
       useEffect(() => {
-        if (!dock.open) return undefined;
         const onKey = (event) => {
           if (event.key !== 'Escape' || editing !== null) return;
-          dockStore.set({ open: false });
+          onClose();
         };
         document.addEventListener('keydown', onKey, true);
         return () => document.removeEventListener('keydown', onKey, true);
-      }, [dock.open, editing]);
+      }, [editing, onClose]);
 
       const startResize = useCallback((event) => {
         event.preventDefault();
         const move = (moveEvent) => {
-          const width = Math.round(window.innerWidth - moveEvent.clientX);
-          const clamped = Math.max(320, Math.min(Math.round(window.innerWidth * 0.92), width));
+          const next = Math.round(window.innerWidth - moveEvent.clientX);
+          const clamped = Math.max(320, Math.min(Math.round(window.innerWidth * 0.92), next));
           dockStore.set({ width: clamped });
         };
         const up = () => {
@@ -1050,8 +1069,6 @@ window.__ModuleLoader__.load({
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
       }, []);
-
-      if (!dock.open) return null;
 
       const parentPathOf = (path) => {
         const normalized = String(path).replaceAll('\\', '/');
@@ -1065,7 +1082,7 @@ window.__ModuleLoader__.load({
         h('span', { key: 'g', className: 'mdedit-dock-grow' }),
         h('button', {
           key: 'x', type: 'button', className: 'mdedit-ib',
-          onClick: () => dockStore.set({ open: false }),
+          onClick: onClose,
           'aria-label': labels.close, title: labels.close,
         }, [glyph(XMARK, 12)]),
       ]);
@@ -1129,7 +1146,7 @@ window.__ModuleLoader__.load({
             onChange: (event) => { setBrowseSession(event.target.value); },
           }, [
             h('option', { key: '', value: '' }, labels.pickSession),
-            ...sessionList.map(row => h('option', { key: row.id, value: row.id }, row.displayTitle)),
+            ...sessionList.map(row => h('option', { key: row.id, value: row.id }, row.cwd || row.id.slice(0, 8))),
           ]),
         ]);
         const crumb = browseSession === '' ? null : h('div', { className: 'mdedit-dock-crumb' }, [
@@ -1176,7 +1193,7 @@ window.__ModuleLoader__.load({
       return h('aside', {
         className: 'mdedit-dock',
         'data-mdedit-dock': true,
-        style: { width: dock.width + 'px' },
+        style: { width: width + 'px' },
         'aria-label': labels.title,
       }, [
         h('button', {
@@ -1190,22 +1207,64 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Footer toggle: opens the frame-wide cross-session dock. The host's foot
-     * passes `wide`; a collapsed rail gets the glyph alone so the row keeps its
-     * height and the label never clips.
+     * Footer toggle and owner of the dock. The panel is mounted into a
+     * frame-level container from the toggle itself — one component, one state,
+     * and no dependence on any seat's layering or on cross-slot shared state.
+     * The host's foot passes `wide`; a collapsed rail gets the glyph alone.
      */
     function DockToggle({ t, wide }) {
-      const dock = useDock();
+      const [open, setOpen] = useState(false);
+      const mountRef = useRef(null);
+      const aliveRef = useRef(true);
+      const tRef = useRef(t);
+      tRef.current = t;
+      useEffect(() => () => { aliveRef.current = false; }, []);
+
+      const teardown = useCallback(() => {
+        const mount = mountRef.current;
+        mountRef.current = null;
+        if (mount) {
+          // Deferred: React forbids unmounting one root inside another root's commit.
+          setTimeout(() => {
+            try { mount.root.unmount(); } catch { /* already gone */ }
+            if (mount.container.parentNode) mount.container.parentNode.removeChild(mount.container);
+          }, 0);
+        }
+        if (aliveRef.current) setOpen(false);
+      }, []);
+
+      const toggle = useCallback(() => {
+        if (mountRef.current !== null) { teardown(); return; }
+        const ReactDOM = require('react-dom/client');
+        const container = document.createElement('div');
+        container.setAttribute('data-mdedit-dock-host', '');
+        document.body.appendChild(container);
+        const root = ReactDOM.createRoot(container);
+        mountRef.current = { root, container };
+        root.render(h(FileDock, { getT: () => tRef.current, onClose: teardown }));
+        setOpen(true);
+      }, [teardown]);
+
+      // Tear the panel down with the button (sidebar unmount / plugin unload).
+      useEffect(() => () => {
+        const mount = mountRef.current;
+        mountRef.current = null;
+        if (mount) {
+          try { mount.root.unmount(); } catch { /* already gone */ }
+          if (mount.container.parentNode) mount.container.parentNode.removeChild(mount.container);
+        }
+      }, []);
+
       const label = tr(t, 'dock.button', zh['dock.button']);
       const title = tr(t, 'dock.title', zh['dock.title']);
       return h('button', {
         type: 'button',
         className: 'mdedit-btn' + (wide === false ? ' mdedit-btn-icon' : ''),
         'data-mdedit-dock-toggle': true,
-        'aria-pressed': dock.open,
+        'aria-pressed': open,
         'aria-label': title,
         title,
-        onClick: () => dockStore.set({ open: !dock.open }),
+        onClick: toggle,
       }, wide === false ? [glyph(DOCK_ICON, 14)] : [glyph(DOCK_ICON, 12), label]);
     }
 
@@ -1227,12 +1286,6 @@ window.__ModuleLoader__.load({
         order: 20,
         locale: NS,
       }, DockToggle));
-      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-        name: 'shell.overlay',
-        id: 'md-editor-dock',
-        order: 40,
-        locale: NS,
-      }, FileDock));
     }
 
     exports.apply = apply;
