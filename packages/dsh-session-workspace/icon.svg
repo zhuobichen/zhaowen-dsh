@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <!-- two folders with an arrow: a conversation moving between workspaces -->
+  <path d="M4 11.5h8.2l2 2.4h8.3a1.4 1.4 0 0 1 1.4 1.4v9.2a1.4 1.4 0 0 1-1.4 1.4H5.4A1.4 1.4 0 0 1 4 24.5z" fill="#8ca7d4"/>
+  <path d="M12.5 21.5h8.3l-2.3-2.3 1.5-1.5 4.8 4.8-4.8 4.8-1.5-1.5 2.3-2.3h-8.3z" fill="#3550d1"/>
+  <path d="M14 8.5h8.2l2 2.4h8.3a1.4 1.4 0 0 1 1.4 1.4v3.1h-2.6v-1.9h-8.9l-2-2.4h-6.4z" fill="#c3cfe6"/>
+</svg>

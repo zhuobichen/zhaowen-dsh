@@ -1,0 +1,32 @@
+{
+  "name": "@zhuobichen/dsh-session-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "会话迁移工作区：改会话存储头里的 cwd（工作区归属由此派生），带体检、自动备份、投影缓存失效与回读校验",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "move.js",
+    "zstd.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "dsh": ">=0.2.2-rc.1 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

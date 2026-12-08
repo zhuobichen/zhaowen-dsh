@@ -1,0 +1,5 @@
+# dsh-session-workspace 的 bundle patch：只挂插件本体（纯宿主半身，无客户端代码）。
+- insert:
+    - id: session-workspace
+      name: '@zhuobichen/dsh-session-workspace'
+      config: {}

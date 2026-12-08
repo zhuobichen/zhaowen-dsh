@@ -1,0 +1,107 @@
+/**
+ * Zstandard frame primitives for one DSH session log.
+ *
+ * A DSH session artifact is a CONCATENATED stream of zstd frames: the writer
+ * appends one frame per durable batch, so `zstdDecompressSync(file)` returns
+ * only the first frame (typically the 200-byte header) and silently drops the
+ * rest. Reading or rewriting one therefore has to walk the frame structure
+ * itself.
+ *
+ * Adapted from `@deepseek-ai/dsh-session-persistence-jsonl/src/zstd.ts`
+ * (MIT, © DeepSeek) so this plugin can rewrite a header without depending on
+ * that package's internals.
+ */
+import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
+
+const ZSTD_MAGIC = 0xFD2FB528;
+const CHECKSUM_OPTIONS = { params: { [constants.ZSTD_c_checksumFlag]: 1 } };
+
+/**
+ * Locate complete frames without decompressing their blocks.
+ * @param {Buffer} buffer - complete bytes present in the session artifact.
+ * @returns {{ frames: {start:number,end:number}[], tornStart?: number }}
+ */
+export function scanZstdFrames(buffer) {
+  const frames = [];
+  let offset = 0;
+
+  while (offset < buffer.length) {
+    const start = offset;
+    if (buffer.length - offset < 4) return { frames, tornStart: start };
+    if (buffer.readUInt32LE(offset) !== ZSTD_MAGIC) {
+      throw new Error(`corrupt Zstandard session log: invalid frame magic at byte ${offset}`);
+    }
+    offset += 4;
+
+    if (offset === buffer.length) return { frames, tornStart: start };
+    const descriptor = buffer.readUInt8(offset);
+    offset += 1;
+    if ((descriptor & 0x18) !== 0) {
+      throw new Error(`corrupt Zstandard session log: reserved frame-header bit at byte ${offset - 1}`);
+    }
+
+    const contentSizeFlag = descriptor >>> 6;
+    const singleSegment = (descriptor & 0x20) !== 0;
+    const checksum = (descriptor & 0x04) !== 0;
+    const dictionaryFlag = descriptor & 0x03;
+    const dictionaryBytes = dictionaryFlag === 3 ? 4 : dictionaryFlag;
+    const contentSizeBytes = contentSizeFlag === 0 ? (singleSegment ? 1 : 0) : 1 << contentSizeFlag;
+    const remainingHeaderBytes = (singleSegment ? 0 : 1) + dictionaryBytes + contentSizeBytes;
+    if (buffer.length - offset < remainingHeaderBytes) return { frames, tornStart: start };
+    offset += remainingHeaderBytes;
+
+    for (;;) {
+      if (buffer.length - offset < 3) return { frames, tornStart: start };
+      const blockHeader = buffer.readUIntLE(offset, 3);
+      offset += 3;
+      const lastBlock = (blockHeader & 1) !== 0;
+      const blockType = (blockHeader >>> 1) & 0x03;
+      const blockSize = blockHeader >>> 3;
+      if (blockType === 0x03) {
+        throw new Error(`corrupt Zstandard session log: reserved block type at byte ${offset - 3}`);
+      }
+      const payloadBytes = blockType === 0x01 ? 1 : blockSize;
+      if (buffer.length - offset < payloadBytes) return { frames, tornStart: start };
+      offset += payloadBytes;
+      if (lastBlock) break;
+    }
+
+    if (checksum) {
+      if (buffer.length - offset < 4) return { frames, tornStart: start };
+      offset += 4;
+    }
+    frames.push({ start, end: offset });
+  }
+
+  return { frames };
+}
+
+/**
+ * Decode every complete frame in file order.
+ * @param {Buffer} buffer - the whole artifact.
+ * @returns {Promise<Buffer>} concatenated plaintext (UTF-8 JSONL).
+ */
+export async function decodeAllFrames(buffer) {
+  const { frames, tornStart } = scanZstdFrames(buffer);
+  if (frames.length === 0) throw new Error('empty or header-less Zstandard session log');
+  const chunks = [];
+  for (const frame of frames) {
+    chunks.push(zstdDecompressSync(buffer.subarray(frame.start, frame.end)));
+  }
+  if (tornStart !== undefined) {
+    // A torn tail is the writer's half-finished append; it is discarded by the
+    // rewrite either way, but the caller should know it was there.
+    return { text: Buffer.concat(chunks), tornStart };
+  }
+  return { text: Buffer.concat(chunks) };
+}
+
+/**
+ * Encode plaintext as one checksummed frame. A single frame carrying every
+ * record is valid under the same reader that walks concatenated frames.
+ * @param {Buffer|string} input - JSONL bytes.
+ * @returns {Buffer} the complete frame.
+ */
+export function encodeFrame(input) {
+  return zstdCompressSync(input, CHECKSUM_OPTIONS);
+}
