@@ -258,7 +258,7 @@ window.__ModuleLoader__.load({
   border-radius:6px 6px 0 0;color:var(--dsw-alias-label-secondary,#666);font-size:12px}
 .mdedit-dock-tab[aria-selected="true"]{color:var(--dsw-alias-label-primary,inherit);
   background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));font-weight:600}
-.mdedit-dock-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.mdedit-dock-body{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .mdedit-dock-list{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 0}
 .mdedit-dock-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;
   padding:7px 12px;appearance:none;border:0;background:transparent;cursor:pointer;text-align:left;
