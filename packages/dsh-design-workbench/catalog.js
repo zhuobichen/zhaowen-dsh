@@ -4420,7 +4420,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub rdev/liquid-glass-react · 6901★ · MIT · 最后推送 2025-06-13',
     tags: ['React', '组件', 'MIT'],
     kind: 'image',
-    cover: 'covers/glass/rdev-liquid-glass-react.png',
+        cover: 'covers/glass-demo/gl-rdev-liquid-glass-react.png',
     coverUrl: 'https://opengraph.githubassets.com/1/rdev/liquid-glass-react',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
@@ -4462,7 +4462,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub iyinchao/liquid-glass-studio · 886★ · MIT · 最后推送 2026-11-22',
     tags: ['工作室', '参数化', 'MIT'],
     kind: 'image',
-    cover: 'covers/glass/iyinchao-liquid-glass-studio.png',
+        cover: 'covers/glass-demo/gl-iyinchao-liquid-glass-studio.png',
     coverUrl: 'https://opengraph.githubassets.com/1/iyinchao/liquid-glass-studio',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
@@ -4483,7 +4483,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub archisvaze/liquid-glass · 853★ · MIT · 最后推送 2026-11-10',
     tags: ['组件', 'MIT'],
     kind: 'image',
-    cover: 'covers/glass/archisvaze-liquid-glass.png',
+        cover: 'covers/glass-demo/gl-archisvaze-liquid-glass.png',
     coverUrl: 'https://opengraph.githubassets.com/1/archisvaze/liquid-glass',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
@@ -4543,7 +4543,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub TimMikeladze/glasscn · 7★ · MIT · 最后推送 2026-11-12',
     tags: ['重建', 'Apple', 'MIT'],
     kind: 'image',
-    cover: 'covers/glass/timmikeladze-glasscn.png',
+        cover: 'covers/glass-demo/gl-timmikeladze-glasscn.png',
     coverUrl: 'https://opengraph.githubassets.com/1/TimMikeladze/glasscn',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
@@ -4563,7 +4563,7 @@ const GLASS_ENTRIES = [
     source: 'GitHub ybouane/liquidglass · 702★ · NONE · 最后推送 2026-09-30',
     tags: ['WebGL', '最强效果', '无 license'],
     kind: 'image',
-    cover: 'covers/glass/ybouane-liquidglass.png',
+        cover: 'covers/glass-demo/gl-ybouane-liquidglass.png',
     coverUrl: 'https://opengraph.githubassets.com/1/ybouane/liquidglass',
     swatch: { a: '#0a0d14', b: '#141a26', fg: '#eef2f8', accent: '#7cd4ff', pattern: 'grid' },
     bullets: [
