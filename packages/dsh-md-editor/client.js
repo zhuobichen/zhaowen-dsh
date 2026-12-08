@@ -1100,17 +1100,26 @@ window.__ModuleLoader__.load({
             ])
             : files.length === 0
               ? h('div', { className: 'mdedit-dock-empty' }, labels.empty)
-              : h('div', { className: 'mdedit-dock-list' }, files.map(file => h('button', {
-                key: file.path + ':' + String(file.sessionId),
-                type: 'button',
-                className: 'mdedit-dock-row',
-                title: file.path,
-                onClick: () => setEditing({ sessionId: file.sessionId, path: file.path }),
-              }, [
-                h('span', { key: 'n', className: 'mdedit-dock-name' }, basenameOf(file.path)),
-                h('span', { key: 's', className: 'mdedit-dock-sub' },
-                  labels.origin + ' ' + titleOfSession(file.sessionId) + ' · ' + file.revisions),
-              ])));
+              : h('div', { className: 'mdedit-dock-list' }, files.map(file => {
+                // A row without a session cannot be resolved by the Host; keep
+                // it visible but inert instead of offering a dead click.
+                const addressable = typeof file.sessionId === 'string' && file.sessionId.length > 0;
+                return h('button', {
+                  key: file.path + ':' + String(file.sessionId),
+                  type: 'button',
+                  className: 'mdedit-dock-row',
+                  disabled: !addressable,
+                  title: addressable ? file.path : file.path + '（旧记录，缺少会话归属）',
+                  onClick: () => {
+                    if (!addressable) return;
+                    setEditing({ sessionId: file.sessionId, path: file.path });
+                  },
+                }, [
+                  h('span', { key: 'n', className: 'mdedit-dock-name' }, basenameOf(file.path)),
+                  h('span', { key: 's', className: 'mdedit-dock-sub' },
+                    labels.origin + ' ' + titleOfSession(file.sessionId) + ' · ' + file.revisions),
+                ]);
+              }));
       } else {
         const picker = h('div', { className: 'mdedit-dock-pick' }, [
           h('select', {
