@@ -4,6 +4,10 @@
   "description": "腾讯文档 doc（文字文档）模块专用 MCP：只暴露 doc.* 的 47 个工具，真实 schema，一步调用。",
   "type": "module",
   "main": "index.mjs",
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
   "scripts": { "start": "node index.mjs" },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0"
