@@ -1,6 +1,6 @@
 # PPT 设计工作台（dsh-ppt-workbench）
 
-收录 **20 种 PPT / deck 设计风格**（来源 [huashu-design](https://github.com/alchaincyf/huashu-design)），**按适用场合分层**——点进「学术会议」看到的就是适合学术会议的那几种风格，每种带真实样张。
+收录 **33 种 PPT / deck 设计风格**（20 种来自 [huashu-design](https://github.com/alchaincyf/huashu-design)，13 种学术类来自 Metropolis / HSRM / 北大极简 / Tufte / IQSS 等开源主题），**按适用场合分层**——点进「学术会议」看到的就是适合学术会议的那几种风格，每种带真实样张。
 
 ## 12 层
 
