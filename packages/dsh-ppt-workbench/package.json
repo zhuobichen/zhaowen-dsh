@@ -10,7 +10,7 @@
     "./client": "./client.js",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "catalog.js", "cordis.patch.yml", "README.md"],
+  "files": ["index.js", "client.js", "catalog.js", "cordis.patch.yml", "README.md", "covers"],
   "license": "MIT",
   "dsh": {
     "id": "dsh-ppt-workbench",

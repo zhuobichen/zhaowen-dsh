@@ -18,7 +18,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 98%', '路演', '大字报', '数字', 'SaaS'],
     scenes: ['路演融资', '公司分享会', '研报汇报'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/01-neo-swiss-billboard.jpg',
+    cover: 'covers/01-neo-swiss-billboard.jpg',
     style: { colors: { bg: '#FFFFFF', ink: '#0A0A0A', accent: '#2D5BFF', border: '#E5E5E5' }, font: 'Inter / Geist / Söhne（替代 Neue Haas Grotesk）；数字配 Geist Mono' },
     bullets: [
       '配色：底 #FFFFFF / 字 #0A0A0A / 强调 #2D5BFF / 网格 #E5E5E5',
@@ -39,7 +39,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 97%', '发布会', 'keynote', '黑底', '情绪'],
     scenes: ['产品发布', '公司分享会'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/02-black-big-number-stage.jpg',
+    cover: 'covers/02-black-big-number-stage.jpg',
     style: { colors: { bg: '#000000', ink: '#FFFFFF', accent: '#FF6900', border: '#222222' }, font: 'Geist / Inter / 思源黑（替代 SF Pro）' },
     bullets: [
       '配色：底 #000000 / 字 #FFFFFF / 强调 #FF6900 / 网格 #222222',
@@ -60,7 +60,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 96%', '品牌', '撞色', '满版', '字体当图'],
     scenes: ['产品发布', '公司分享会'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/03-mono-brand-type-hero.jpg',
+    cover: 'covers/03-mono-brand-type-hero.jpg',
     style: { colors: { bg: '#E50914', ink: '#FFFFFF', accent: '#000000', border: '#B0070F' }, font: 'Inter / Manrope / Archivo（超粗，替代 Circular / Cavendish）' },
     bullets: [
       '配色：底 #E50914 / 字 #FFFFFF / 强调 #000000 / 网格 #B0070F',
@@ -81,7 +81,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 82%', '愿景', '宣言', '渐变', '销售'],
     scenes: ['路演融资', '产品发布'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/04-full-bleed-gradient-manifesto.jpg',
+    cover: 'covers/04-full-bleed-gradient-manifesto.jpg',
     style: { colors: { bg: '#FF6B2C', ink: '#FFFFFF', accent: '#C2185B', border: '#7B1FA2' }, font: 'Archivo / Anton / Manrope（超粗）' },
     bullets: [
       '配色：底 #FF6B2C / 字 #FFFFFF / 强调 #C2185B / 网格 #7B1FA2',
@@ -102,7 +102,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 94%', '教学', 'CS50', '糖果色', '一屏一概念'],
     scenes: ['教学课件', '公司分享会', '技术科普'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/05-candy-lecture-stage.jpg',
+    cover: 'covers/05-candy-lecture-stage.jpg',
     style: { colors: { bg: '#0A0A0A', ink: '#FFFFFF', accent: '#FF2D95', border: '#262626' }, font: 'Inter 超粗 + JetBrains Mono（代码）' },
     bullets: [
       '配色：底 #0A0A0A / 字 #FFFFFF / 强调 #FF2D95 / 网格 #262626',
@@ -123,7 +123,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 75%', '玩味', 'Mailchimp', '荧光黄', '创意'],
     scenes: ['公司分享会', '品牌宣讲', '技术科普'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/06-playful-collins-editorial.jpg',
+    cover: 'covers/06-playful-collins-editorial.jpg',
     style: { colors: { bg: '#FFE01B', ink: '#111111', accent: '#FF4F00', border: '#D4B800' }, font: 'Fraunces（可调圆润）/ Bree Serif（替代 Cooper）；正文 Inter' },
     bullets: [
       '配色：底 #FFE01B / 字 #111111 / 强调 #FF4F00 / 网格 #D4B800',
@@ -144,7 +144,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 80%', '玩梗', 'Reddit', '打破网格', 'Z世代'],
     scenes: ['公司分享会', '品牌宣讲'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/07-irreverent-pop.jpg',
+    cover: 'covers/07-irreverent-pop.jpg',
     style: { colors: { bg: '#FF4500', ink: '#FFFFFF', accent: '#1A1A1A', border: '#CC3700' }, font: 'Archivo / Space Grotesk + 混搭 Inter 制造对比' },
     bullets: [
       '配色：底 #FF4500 / 字 #FFFFFF / 强调 #1A1A1A / 网格 #CC3700',
@@ -165,7 +165,7 @@ export const BOLD_STYLES = [
     tags: ['大胆派', '还原 78%', 'Y2K', '膨胀', '年度回顾', '社交卡'],
     scenes: ['产品发布', '公司分享会'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/08-y2k-inflated-wrapped.jpg',
+    cover: 'covers/08-y2k-inflated-wrapped.jpg',
     style: { colors: { bg: '#FF2D95', ink: '#FFFFFF', accent: '#00E5FF', border: '#00B8D4' }, font: 'Archivo Black / Anton 超粗 + 数字 Clash Display' },
     bullets: [
       '配色：底 #FF2D95 / 字 #FFFFFF / 强调 #00E5FF / 网格 #00B8D4',
@@ -189,7 +189,7 @@ export const NEUTRAL_STYLES = [
     tags: ['中性派', '还原 95%', 'Bento', '卡片网格', '指标', 'Apple'],
     scenes: ['公司分享会', '研报汇报', '产品发布', '技术汇报'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/09-bento-grid.jpg',
+    cover: 'covers/09-bento-grid.jpg',
     style: { colors: { bg: '#F5F5F7', ink: '#1D1D1F', accent: '#0071E3', border: '#D2D2D7' }, font: 'Inter / Geist + 数字 Geist Mono' },
     bullets: [
       '配色：底 #F5F5F7 / 字 #1D1D1F / 强调 #0071E3 / 网格 #D2D2D7',
@@ -210,7 +210,7 @@ export const NEUTRAL_STYLES = [
     tags: ['中性派', '还原 94%', '终端', 'Linear', '细线', '开发者'],
     scenes: ['公司分享会', '路演融资', '技术汇报'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/10-dark-hairline-terminal.jpg',
+    cover: 'covers/10-dark-hairline-terminal.jpg',
     style: { colors: { bg: '#0D0D0F', ink: '#EDEDED', accent: '#5B5BD6', border: '#262629' }, font: 'Inter Tight + JetBrains Mono / IBM Plex Mono' },
     bullets: [
       '配色：底 #0D0D0F / 字 #EDEDED / 强调 #5B5BD6 / 网格 #262629',
@@ -231,7 +231,7 @@ export const NEUTRAL_STYLES = [
     tags: ['中性派', '还原 90%', '咨询', 'McKinsey', '双字体', '高管'],
     scenes: ['学术会议', '论文答辩', '晋升述职', '研报汇报', '技术汇报'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/11-two-font-consulting.jpg',
+    cover: 'covers/11-two-font-consulting.jpg',
     style: { colors: { bg: '#F7F5F0', ink: '#051C2C', accent: '#00805A', border: '#D8D3C8' }, font: 'Playfair Display / Fraunces 衬线标题 + Inter 正文（替代 Bower）' },
     bullets: [
       '配色：底 #F7F5F0 / 字 #051C2C / 强调 #00805A / 网格 #D8D3C8',
@@ -252,7 +252,7 @@ export const NEUTRAL_STYLES = [
     tags: ['中性派', '还原 88%', '架构', '流程图', 'Isotype', '企业'],
     scenes: ['公司分享会', '产品发布', '技术汇报', '技术科普'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/12-diagram-isotype.jpg',
+    cover: 'covers/12-diagram-isotype.jpg',
     style: { colors: { bg: '#FFFFFF', ink: '#16325C', accent: '#0070D2', border: '#D8DDE6' }, font: 'Inter / IBM Plex Sans（图表友好）' },
     bullets: [
       '配色：底 #FFFFFF / 字 #16325C / 强调 #0070D2 / 网格 #D8DDE6',
@@ -273,7 +273,7 @@ export const NEUTRAL_STYLES = [
     tags: ['中性派', '还原 95%', '概念图', '同心圆', 'TED', '单图'],
     scenes: ['学术会议', '教学课件', '公司分享会', '技术科普'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/13-diagrammatic-minimalism.jpg',
+    cover: 'covers/13-diagrammatic-minimalism.jpg',
     style: { colors: { bg: '#FAFAFA', ink: '#111111', accent: '#FF5722', border: '#E0E0E0' }, font: 'Manrope / Futura 系（Jost 开源替代）几何感' },
     bullets: [
       '配色：底 #FAFAFA / 字 #111111 / 强调 #FF5722 / 网格 #E0E0E0',
@@ -294,7 +294,7 @@ export const NEUTRAL_STYLES = [
     tags: ['中性派', '还原 91%', '叙事', '波形', '演讲', '数据故事'],
     scenes: ['学术会议', '公司分享会', '晋升述职'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/14-narrative-sparkline.jpg',
+    cover: 'covers/14-narrative-sparkline.jpg',
     style: { colors: { bg: '#0B0B0B', ink: '#F5F5F5', accent: '#FF7043', border: '#2A2A2A' }, font: 'Inter + 数字 Geist Mono' },
     bullets: [
       '配色：底 #0B0B0B / 字 #F5F5F5 / 强调 #FF7043 / 网格 #2A2A2A',
@@ -318,7 +318,7 @@ export const QUIET_STYLES = [
     tags: ['安静派', '还原 93%', 'Tufte', '学术', '整句标题', '严谨'],
     scenes: ['学术会议', '论文答辩', '研报汇报'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/15-assertion-evidence.jpg',
+    cover: 'covers/15-assertion-evidence.jpg',
     style: { colors: { bg: '#FFFFFF', ink: '#1A1A1A', accent: '#1F3A5F', border: '#E8E8E8' }, font: 'Source Serif / Lora 标题 + Inter 正文（双字体阅读级）' },
     bullets: [
       '配色：底 #FFFFFF / 字 #1A1A1A / 强调 #1F3A5F / 网格 #E8E8E8',
@@ -339,7 +339,7 @@ export const QUIET_STYLES = [
     tags: ['安静派', '还原 96%', 'Sequoia', '路演', '网格', '极简'],
     scenes: ['路演融资', '论文答辩', '晋升述职', '学术会议', '技术汇报'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/16-institutional-swiss.jpg',
+    cover: 'covers/16-institutional-swiss.jpg',
     style: { colors: { bg: '#FFFFFF', ink: '#111111', accent: '#FF5A3C', border: '#DDDDDD' }, font: 'Inter / Helvetica Now（替代 Helvetica）' },
     bullets: [
       '配色：底 #FFFFFF / 字 #111111 / 强调 #FF5A3C / 网格 #DDDDDD',
@@ -360,7 +360,7 @@ export const QUIET_STYLES = [
     tags: ['安静派', '还原 95%', '年度信', 'Stripe', '散文', '长文'],
     scenes: ['研报汇报', '公司分享会'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/17-editorial-longform.jpg',
+    cover: 'covers/17-editorial-longform.jpg',
     style: { colors: { bg: '#FBFAF8', ink: '#1A1A1A', accent: '#635BFF', border: '#E5E1D8' }, font: 'Newsreader / Source Serif 正文 + Inter 辅助；数字 tabular' },
     bullets: [
       '配色：底 #FBFAF8 / 字 #1A1A1A / 强调 #635BFF / 网格 #E5E1D8',
@@ -381,7 +381,7 @@ export const QUIET_STYLES = [
     tags: ['安静派', '还原 80%', 'Khan', '教育', '圆角', '温暖'],
     scenes: ['教学课件', '公司分享会', '技术科普'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/18-humanist-rounded-cards.jpg',
+    cover: 'covers/18-humanist-rounded-cards.jpg',
     style: { colors: { bg: '#FDFBF7', ink: '#0A5C4B', accent: '#14BF96', border: '#E3EDE9' }, font: 'Source Serif 4 标题 + Nunito Sans / Inter 正文' },
     bullets: [
       '配色：底 #FDFBF7 / 字 #0A5C4B / 强调 #14BF96 / 网格 #E3EDE9',
@@ -402,7 +402,7 @@ export const QUIET_STYLES = [
     tags: ['安静派', '还原 92%', '研报', 'Meeker', '密集', '趋势'],
     scenes: ['研报汇报', '学术会议'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/19-dense-research-report.jpg',
+    cover: 'covers/19-dense-research-report.jpg',
     style: { colors: { bg: '#FFFFFF', ink: '#111111', accent: '#0066FF', border: '#E6E6E6' }, font: 'Inter + IBM Plex Sans + 数字 tabular Geist Mono' },
     bullets: [
       '配色：底 #FFFFFF / 字 #111111 / 强调 #0066FF / 网格 #E6E6E6',
@@ -423,7 +423,7 @@ export const QUIET_STYLES = [
     tags: ['安静派', '还原 97%', 'Netflix', '宣言', '纯文字', '文化'],
     scenes: ['公司分享会', '晋升述职', '学术会议'],
     kind: 'image',
-    cover: 'D:/github_project/ZhaoWen_GitHub维护/_design/covers/ppt-styles/20-all-text-manifesto.jpg',
+    cover: 'covers/20-all-text-manifesto.jpg',
     style: { colors: { bg: '#FFFFFF', ink: '#1A1A1A', accent: '#E50914', border: '#E5E5E5' }, font: 'Newsreader / Source Serif（阅读级）或 Inter（宣言式）；标题可 Archivo 超粗' },
     bullets: [
       '配色：底 #FFFFFF / 字 #1A1A1A / 强调 #E50914 / 网格 #E5E5E5',

@@ -5,12 +5,20 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { LAYERS, ALL_ENTRIES, TAGS, findEntry, layerOf, refOf, specOf } from './catalog.js'
 
 const NAME = 'dsh-ppt-workbench'
 const ROUTE = '/ppt-workbench'
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url))
+
+/** 封面可能是相对路径（covers/xx.jpg，按包目录解析）或绝对路径。 */
+function resolveCover(p) {
+  if (typeof p !== 'string' || p === '') return ''
+  return isAbsolute(p) ? p : join(MODULE_DIR, p)
+}
 
 /** 封面扩展名 → content-type */
 const MEDIA = {
@@ -242,7 +250,7 @@ export function apply(ctx) {
           if (path.startsWith('/cover/')) {
             const id = decodeURIComponent(path.slice('/cover/'.length))
             const entry = findEntry(id)
-            const file = entry && typeof entry.cover === 'string' ? entry.cover : ''
+            const file = entry && typeof entry.cover === 'string' ? resolveCover(entry.cover) : ''
             if (file === '' || !existsSync(file)) return json(404, { ok: false, error: 'cover-not-found', id })
             const ext = (file.match(/\.[^.]+$/) || ['.png'])[0].toLowerCase()
             const media = MEDIA[ext] || 'application/octet-stream'
