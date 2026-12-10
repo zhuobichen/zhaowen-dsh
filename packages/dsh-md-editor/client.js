@@ -48,6 +48,11 @@ window.__ModuleLoader__.load({
       'button.edit': '编辑',
       'button.editTitle': '编辑此文件（整篇源码）',
       'editor.title': '编辑',
+      'editor.view': '查看',
+      'editor.enterEdit': '编辑',
+      'editor.enterView': '只看不改',
+      'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
+      'editor.viewDirty': '只读 · 点「编辑」修改',
       'editor.save': '保存',
       'editor.saving': '保存中…',
       'editor.saved': '已保存',
@@ -99,6 +104,11 @@ window.__ModuleLoader__.load({
       'button.edit': 'Edit',
       'button.editTitle': 'Edit this file (full source)',
       'editor.title': 'Editing',
+      'editor.view': 'Viewing',
+      'editor.enterEdit': 'Edit',
+      'editor.enterView': 'Read only',
+      'editor.viewHint': 'Read-only · follows the file on disk every 2s',
+      'editor.viewDirty': 'Read-only · press Edit to change',
       'editor.save': 'Save',
       'editor.saving': 'Saving…',
       'editor.saved': 'Saved',
@@ -216,6 +226,12 @@ window.__ModuleLoader__.load({
   font:13px/1.7 var(--dsw-font-mono,ui-monospace,Consolas,"Courier New",monospace);
   white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
 .mdedit-text::placeholder{color:var(--dsw-alias-label-tertiary,#999)}
+/* Read-only view: same typography as the editor so switching modes does not
+   shift the text, but plain prose instead of a monospace editing surface. */
+.mdedit-view{flex:1 1 auto;min-height:0;margin:0;overflow:auto;padding:14px 16px;
+  font:13.5px/1.75 var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);
+  color:var(--dsw-alias-label-primary,#222);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+.mdedit-view[data-empty="true"]{color:var(--dsw-alias-label-tertiary,#999)}
 .mdedit-foot{display:flex;align-items:center;gap:10px;flex:none;height:30px;padding:0 12px;
   border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
   color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
@@ -337,6 +353,11 @@ window.__ModuleLoader__.load({
     function editorLabelsOf(t) {
       return {
         title: tr(t, 'editor.title', zh['editor.title']),
+        view: tr(t, 'editor.view', zh['editor.view']),
+        enterEdit: tr(t, 'editor.enterEdit', zh['editor.enterEdit']),
+        enterView: tr(t, 'editor.enterView', zh['editor.enterView']),
+        viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
+        viewDirty: tr(t, 'editor.viewDirty', zh['editor.viewDirty']),
         save: tr(t, 'editor.save', zh['editor.save']),
         saving: tr(t, 'editor.saving', zh['editor.saving']),
         saved: tr(t, 'editor.saved', zh['editor.saved']),
@@ -533,9 +554,13 @@ window.__ModuleLoader__.load({
     // Editor overlay. Mounted inside the preview's content row (which is
     // position:relative), covering the rendered body while editing.
     // ------------------------------------------------------------------
-    function EditorLayer({ file, getLabels, onClose }) {
+    function EditorLayer({ file, getLabels, onClose, startInView }) {
       const labels = getLabels();
       const [phase, setPhase] = useState('loading'); // loading | ready | load-error
+      // The dock opens files for READING: several agents may be rewriting the
+      // same document, and landing in a textarea means you cannot follow it.
+      // Editing is an explicit choice from here on.
+      const [viewing, setViewing] = useState(startInView === true);
       const [text, setText] = useState('');
       const [baseVersion, setBaseVersion] = useState(null);
       const [savedText, setSavedText] = useState('');
@@ -544,6 +569,8 @@ window.__ModuleLoader__.load({
       const [loadError, setLoadError] = useState('');
       const areaRef = useRef(null);
       const mountedRef = useRef(true);
+      const viewingRef = useRef(startInView === true);
+      viewingRef.current = viewing;
       useEffect(() => () => { mountedRef.current = false; }, []);
       // Copy resolves through the getter on every render; callbacks read the
       // ref so a locale switch never leaves them holding an expired snapshot.
@@ -571,7 +598,9 @@ window.__ModuleLoader__.load({
           setSavedText(data.text);
           setBaseVersion(data.version);
           setPhase('ready');
-          requestAnimationFrame(() => { if (areaRef.current) areaRef.current.focus(); });
+          if (!viewingRef.current) {
+            requestAnimationFrame(() => { if (areaRef.current) areaRef.current.focus(); });
+          }
         } catch (error) {
           setLoadError(String((error && error.message) || error));
           setPhase('load-error');
@@ -579,6 +608,28 @@ window.__ModuleLoader__.load({
       }, [file.sessionId, file.path]);
 
       useEffect(() => { void load(); }, [load]);
+
+      // While only viewing, follow the file on disk: other agents rewrite it, and
+      // a stale view is worse than no view. Editing turns this off so a draft is
+      // never overwritten under the cursor.
+      useEffect(() => {
+        if (!viewing || phase !== 'ready') return undefined;
+        let cancelled = false;
+        const url = API_LOAD + '?sessionId=' + encodeURIComponent(file.sessionId)
+          + '&path=' + encodeURIComponent(file.path);
+        const tick = async () => {
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            const data = await res.json().catch(() => ({}));
+            if (cancelled || !mountedRef.current || !data || data.ok !== true) return;
+            setText(current => (current === data.text ? current : data.text));
+            setSavedText(current => (current === data.text ? current : data.text));
+            setBaseVersion(data.version);
+          } catch { /* a failed poll keeps the last good view */ }
+        };
+        const timer = setInterval(tick, 2000);
+        return () => { cancelled = true; clearInterval(timer); };
+      }, [viewing, phase, file.sessionId, file.path]);
 
       const save = useCallback(async (force) => {
         const s = stateRef.current;
@@ -647,8 +698,10 @@ window.__ModuleLoader__.load({
           return;
         }
         if (event.key === 'Escape') {
-          // Esc closes only from the text area; on a button it stays native.
-          if (event.target !== areaRef.current) return;
+          // Esc closes only from the text area while editing; on a button it
+          // stays native. A read-only view has no draft to lose, so it closes
+          // from anywhere.
+          if (!viewingRef.current && event.target !== areaRef.current) return;
           event.preventDefault();
           event.stopPropagation();
           requestClose();
@@ -678,21 +731,42 @@ window.__ModuleLoader__.load({
             ? h('span', { className: 'mdedit-status', 'data-kind': 'dirty' }, labels.dirty)
             : null;
 
-      const head = h('div', { className: 'mdedit-head' }, [
-        h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.title + ' · ' + (file.path.split('/').pop() || file.path)),
-        h('span', { key: 'g', className: 'mdedit-head-grow' }),
-        statusNode,
-        h('button', {
-          key: 'save', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
-          disabled: phase !== 'ready' || status.kind === 'saving' || !dirty,
-          onClick: () => { void save(false); },
-        }, labels.save),
-        h('button', {
-          key: 'close', type: 'button', className: 'mdedit-ib',
-          disabled: status.kind === 'saving',
-          onClick: requestClose, 'aria-label': labels.close, title: labels.close,
-        }, [glyph(XMARK, 12), labels.close]),
-      ]);
+      const head = h('div', { className: 'mdedit-head' }, viewing
+        ? [
+          h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.view + ' · ' + (file.path.split('/').pop() || file.path)),
+          h('span', { key: 'g', className: 'mdedit-head-grow' }),
+          phase === 'ready' ? h('span', { key: 'm', className: 'mdedit-head-meta' }, labels.lines + ' ' + lineCount) : null,
+          h('button', {
+            key: 'edit', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
+            disabled: phase !== 'ready',
+            onClick: () => setViewing(false),
+          }, labels.enterEdit),
+          h('button', {
+            key: 'close', type: 'button', className: 'mdedit-ib',
+            onClick: requestClose, 'aria-label': labels.close, title: labels.close,
+          }, [glyph(XMARK, 12), labels.close]),
+        ].filter(Boolean)
+        : [
+          h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.title + ' · ' + (file.path.split('/').pop() || file.path)),
+          h('span', { key: 'g', className: 'mdedit-head-grow' }),
+          statusNode,
+          startInView === true
+            ? h('button', {
+              key: 'view', type: 'button', className: 'mdedit-ib',
+              onClick: () => setViewing(true),
+            }, labels.enterView)
+            : null,
+          h('button', {
+            key: 'save', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
+            disabled: phase !== 'ready' || status.kind === 'saving' || !dirty,
+            onClick: () => { void save(false); },
+          }, labels.save),
+          h('button', {
+            key: 'close', type: 'button', className: 'mdedit-ib',
+            disabled: status.kind === 'saving',
+            onClick: requestClose, 'aria-label': labels.close, title: labels.close,
+          }, [glyph(XMARK, 12), labels.close]),
+        ].filter(Boolean));
 
       const barNode = bar === null ? null : h('div', { className: 'mdedit-bar', 'data-kind': bar.kind }, [
         h('span', { key: 'm', className: 'mdedit-bar-grow' }, bar.message),
@@ -726,29 +800,37 @@ window.__ModuleLoader__.load({
             h('span', { key: 'm' }, labels.errorLoad + ': ' + loadError + ' '),
             h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void load(); } }, labels.retry),
           ])
-          : h('textarea', {
-            ref: areaRef,
-            className: 'mdedit-text',
-            value: text,
-            spellCheck: false,
-            autoCapitalize: 'off',
-            autoCorrect: 'off',
-            wrap: 'soft',
-            onChange: (event) => {
-              setText(event.target.value);
-              if (status.kind === 'saved') setStatus({ kind: 'idle' });
-              // Typing again clears a stale save-error bar; conflicts stay
-              // until resolved because they concern the disk, not the draft.
-              if (bar !== null && bar.kind === 'error') setBar(null);
-            },
-            onKeyDown: onAreaKeyDown,
-            'aria-label': labels.title,
-          });
+          : viewing
+            ? h('pre', {
+              className: 'mdedit-view',
+              'data-empty': text.length === 0 ? 'true' : undefined,
+              tabIndex: 0,
+              'aria-label': labels.view + ' ' + file.path,
+              onDoubleClick: () => setViewing(false),
+            }, text.length === 0 ? labels.viewDirty : text)
+            : h('textarea', {
+              ref: areaRef,
+              className: 'mdedit-text',
+              value: text,
+              spellCheck: false,
+              autoCapitalize: 'off',
+              autoCorrect: 'off',
+              wrap: 'soft',
+              onChange: (event) => {
+                setText(event.target.value);
+                if (status.kind === 'saved') setStatus({ kind: 'idle' });
+                // Typing again clears a stale save-error bar; conflicts stay
+                // until resolved because they concern the disk, not the draft.
+                if (bar !== null && bar.kind === 'error') setBar(null);
+              },
+              onKeyDown: onAreaKeyDown,
+              'aria-label': labels.title,
+            });
 
       const foot = h('div', { className: 'mdedit-foot' }, [
         h('span', { key: 'c' }, lineCount + ' ' + labels.lines + ' · ' + text.length + ' ' + labels.chars),
         h('span', { key: 'g', className: 'mdedit-foot-grow' }),
-        h('span', { key: 'h' }, labels.hint),
+        h('span', { key: 'h' }, viewing ? labels.viewHint : labels.hint),
       ]);
 
       return h('div', {
@@ -1202,6 +1284,9 @@ window.__ModuleLoader__.load({
         body = h(EditorLayer, {
           file: editing,
           getLabels: () => editorLabels,
+          // Open for reading: other agents may be rewriting this file right
+          // now, so landing in a textarea would fight them.
+          startInView: true,
           onClose: () => setEditing(null),
         });
       } else if (tab === 'recent') {

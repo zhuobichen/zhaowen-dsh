@@ -370,6 +370,17 @@ test('client: apply registers the preview actions seat and the frame-wide dock',
   assert.equal(registered.filter(row => row.options.id === 'md-editor-dock').length, 2);
 });
 
+test('client: the dock opens files read-only, editing is an explicit step', async () => {
+  // Several agents may be rewriting the same document; landing in a textarea
+  // means you cannot follow along. Guard the default so it cannot regress.
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /startInView:\s*true/, 'the dock must mount the editor in view mode');
+  assert.match(source, /startInView === true/, 'the editor must honour startInView');
+  assert.match(source, /className: 'mdedit-view'/, 'the read-only body must exist');
+  assert.match(source, /setInterval\(tick, 2000\)/, 'the view must follow the file on disk');
+  assert.match(source, /if \(!viewing \|\| phase !== 'ready'\) return undefined/, 'polling stops while editing');
+});
+
 test('client: every React hook it calls is destructured from the module table', async () => {
   // Regression guard: `useMemo` once reached the dock without being taken off
   // `React`, which threw at first render and looked like a dead button.
