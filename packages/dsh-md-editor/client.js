@@ -1148,6 +1148,19 @@ window.__ModuleLoader__.load({
         void browse(browseSession, '.');
       }, [dock.open, tab, browseSession, browse]);
 
+      // 打开时把记住的位置夹回可视区并写回：拖拽允许把窗口推到屏幕外
+      // （x 可到 -w+120），换显示器或缩小窗口也会让旧坐标落在外面。
+      // 不校正的话点「文件坞」只会翻转 open，窗口仍停在屏幕外，看起来没反应。
+      useEffect(() => {
+        if (!dock.open || dock.maximized) return;
+        const needX = typeof dock.x === 'number' ? Math.max(200 - dock.w, Math.min(window.innerWidth - 200, dock.x)) : null;
+        const needY = typeof dock.y === 'number' ? Math.max(0, Math.min(window.innerHeight - 40, dock.y)) : null;
+        const patch = {};
+        if (needX !== null && needX !== dock.x) patch.x = needX;
+        if (needY !== null && needY !== dock.y) patch.y = needY;
+        if (Object.keys(patch).length > 0) dockStore.set(patch);
+      }, [dock.open, dock.maximized, dock.x, dock.y, dock.w, dock.h]);
+
       // Escape closes, but never out from under an unsaved edit.
       useEffect(() => {
         if (!dock.open) return undefined;
@@ -1168,7 +1181,9 @@ window.__ModuleLoader__.load({
         const originX = dock.x ?? Math.max(8, window.innerWidth - dock.w - 24);
         const originY = dock.y ?? Math.max(8, window.innerHeight - dock.h - 24);
         const move = (moveEvent) => {
-          const x = Math.max(-dock.w + 120, Math.min(window.innerWidth - 80, originX + moveEvent.clientX - startX));
+          // 至少留 200px 在屏内（标题栏抓得住），否则拖出去就再也点不回来
+          const minVisible = 200;
+          const x = Math.max(minVisible - dock.w, Math.min(window.innerWidth - minVisible, originX + moveEvent.clientX - startX));
           const y = Math.max(0, Math.min(window.innerHeight - 40, originY + moveEvent.clientY - startY));
           dockStore.set({ x, y });
         };
@@ -1236,13 +1251,22 @@ window.__ModuleLoader__.load({
         return normalized.slice(0, cut);
       };
 
+      // 记住的位置可能是上一次的窗口尺寸下算出来的：缩小窗口、换显示器、
+      // 或者拖拽时被允许推到屏幕外（拖拽边界允许 x 到 -w+120），刷新后窗口
+      // 就停在可视区之外——点「文件坞」看起来毫无反应。渲染前先把位置夹回
+      // 可见范围：至少留出一块能抓的标题栏。
+      const clampX = (x) => Math.max(200 - dock.w, Math.min(window.innerWidth - 200, x));
+      const clampY = (y) => Math.max(0, Math.min(window.innerHeight - 40, y));
+      const visibleX = dock.x === null || dock.x === undefined ? null : clampX(dock.x);
+      const visibleY = dock.y === null || dock.y === undefined ? null : clampY(dock.y);
+
       const frame = dock.maximized
         ? { left: 0, top: 0, width: '100vw', height: '100vh' }
         : {
           width: dock.w + 'px',
           height: dock.h + 'px',
-          left: (dock.x ?? Math.max(8, window.innerWidth - dock.w - 24)) + 'px',
-          top: (dock.y ?? Math.max(8, window.innerHeight - dock.h - 24)) + 'px',
+          left: (visibleX ?? Math.max(8, window.innerWidth - dock.w - 24)) + 'px',
+          top: (visibleY ?? Math.max(8, window.innerHeight - dock.h - 24)) + 'px',
         };
 
       const head = h('div', {
