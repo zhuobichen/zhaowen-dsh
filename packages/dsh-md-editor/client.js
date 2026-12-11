@@ -50,6 +50,8 @@ window.__ModuleLoader__.load({
       'editor.title': '编辑',
       'editor.view': '查看',
       'editor.enterEdit': '编辑',
+      'editor.done': '完成',
+      'editor.doneTitle': '没有改动 · 返回只读',
       'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
       'editor.viewDirty': '只读 · 点「编辑」修改',
       'editor.save': '保存',
@@ -105,6 +107,8 @@ window.__ModuleLoader__.load({
       'editor.title': 'Editing',
       'editor.view': 'Viewing',
       'editor.enterEdit': 'Edit',
+      'editor.done': 'Done',
+      'editor.doneTitle': 'No changes · back to read-only',
       'editor.viewHint': 'Read-only · follows the file on disk every 2s',
       'editor.viewDirty': 'Read-only · press Edit to change',
       'editor.save': 'Save',
@@ -353,6 +357,8 @@ window.__ModuleLoader__.load({
         title: tr(t, 'editor.title', zh['editor.title']),
         view: tr(t, 'editor.view', zh['editor.view']),
         enterEdit: tr(t, 'editor.enterEdit', zh['editor.enterEdit']),
+        done: tr(t, 'editor.done', zh['editor.done']),
+        doneTitle: tr(t, 'editor.doneTitle', zh['editor.doneTitle']),
         viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
         viewDirty: tr(t, 'editor.viewDirty', zh['editor.viewDirty']),
         save: tr(t, 'editor.save', zh['editor.save']),
@@ -749,9 +755,12 @@ window.__ModuleLoader__.load({
           statusNode,
           h('button', {
             key: 'save', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
-            disabled: phase !== 'ready' || status.kind === 'saving' || !dirty,
-            onClick: () => { void save(false); },
-          }, labels.save),
+            disabled: phase !== 'ready' || status.kind === 'saving',
+            // Nothing to write means the click is "I'm done here": fall back to
+            // the read-only view instead of a no-op save.
+            onClick: () => { if (dirty) void save(false); else setViewing(true); },
+            title: dirty ? labels.save : labels.doneTitle,
+          }, dirty ? labels.save : labels.done),
           h('button', {
             key: 'close', type: 'button', className: 'mdedit-ib',
             disabled: status.kind === 'saving',
