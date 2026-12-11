@@ -616,6 +616,7 @@ window.__ModuleLoader__.load({
       const findInputRef = useRef(null);
       const activeMarkRef = useRef(null);
       const mountedRef = useRef(true);
+      const composingRef = useRef(false);
       const viewingRef = useRef(startInView === true);
       viewingRef.current = viewing;
       useEffect(() => () => { mountedRef.current = false; }, []);
@@ -723,6 +724,20 @@ window.__ModuleLoader__.load({
       }, [file.sessionId, file.path]);
 
       useEffect(() => { void load(); }, [load]);
+
+      // Push programmatic text changes (load, retry) into the uncontrolled
+      // textarea. A user keystroke already left the DOM in sync, so this is a
+      // no-op then — which is exactly what keeps the caret where it was.
+      useEffect(() => {
+        const area = areaRef.current;
+        if (area === null || viewing || composingRef.current) return;
+        if (area.value === text) return;
+        const start = area.selectionStart;
+        const end = area.selectionEnd;
+        area.value = text;
+        const max = text.length;
+        area.setSelectionRange(Math.min(start, max), Math.min(end, max));
+      }, [text, viewing]);
 
       // While only viewing, follow the file on disk: other agents rewrite it, and
       // a stale view is worse than no view. Editing turns this off so a draft is
@@ -836,7 +851,9 @@ window.__ModuleLoader__.load({
         }
       }, [save, requestClose, openFind, closeFind, findOpen]);
 
-      // Tab inserts two spaces instead of leaving the editor.
+      // Tab inserts two spaces instead of leaving the editor. The textarea is
+      // uncontrolled, so write the DOM first and mirror into state — otherwise
+      // the sync effect would rewrite the value and move the caret.
       const onAreaKeyDown = useCallback((event) => {
         if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
@@ -844,10 +861,9 @@ window.__ModuleLoader__.load({
         const start = area.selectionStart;
         const end = area.selectionEnd;
         const next = area.value.slice(0, start) + '  ' + area.value.slice(end);
+        area.value = next;
+        area.selectionStart = area.selectionEnd = start + 2;
         setText(next);
-        requestAnimationFrame(() => {
-          area.selectionStart = area.selectionEnd = start + 2;
-        });
       }, []);
 
       const lineCount = text.split('\n').length;
@@ -958,7 +974,13 @@ window.__ModuleLoader__.load({
             : h('textarea', {
               ref: areaRef,
               className: 'mdedit-text',
-              value: text,
+              // UNCONTROLLED on purpose. A controlled value lets a stale render
+              // (the dock re-renders whenever any session updates) write the
+              // previous text back into the DOM mid-keystroke, which shows up as
+              // the caret jumping and a backspace eating the wrong character.
+              // The DOM owns the text while editing; `syncFromState` below only
+              // writes when the change came from outside (load, view switch).
+              defaultValue: text,
               spellCheck: false,
               autoCapitalize: 'off',
               autoCorrect: 'off',
@@ -969,6 +991,11 @@ window.__ModuleLoader__.load({
                 // Typing again clears a stale save-error bar; conflicts stay
                 // until resolved because they concern the disk, not the draft.
                 if (bar !== null && bar.kind === 'error') setBar(null);
+              },
+              onCompositionStart: () => { composingRef.current = true; },
+              onCompositionEnd: (event) => {
+                composingRef.current = false;
+                setText(event.target.value);
               },
               onKeyDown: onAreaKeyDown,
               'aria-label': labels.title,
@@ -1289,6 +1316,21 @@ window.__ModuleLoader__.load({
 
       const editorLabels = useMemo(() => editorLabelsOf(t), [t]);
 
+      // The dock re-renders whenever ANY session updates (this very session
+      // emits events constantly). Memoising the editor element makes React bail
+      // out of that subtree, so a keystroke is never interleaved with an
+      // unrelated session-list render.
+      const closeEditor = useCallback(() => setEditing(null), []);
+      const getEditorLabels = useCallback(() => editorLabels, [editorLabels]);
+      const editorNode = useMemo(() => (editing === null ? null : h(EditorLayer, {
+        file: editing,
+        getLabels: getEditorLabels,
+        // Open for reading: other agents may be rewriting this file right
+        // now, so landing in a textarea would fight them.
+        startInView: true,
+        onClose: closeEditor,
+      })), [editing, getEditorLabels, closeEditor]);
+
       const loadFiles = useCallback(async () => {
         setPhase('loading');
         setError('');
@@ -1481,14 +1523,7 @@ window.__ModuleLoader__.load({
 
       let body;
       if (editing !== null) {
-        body = h(EditorLayer, {
-          file: editing,
-          getLabels: () => editorLabels,
-          // Open for reading: other agents may be rewriting this file right
-          // now, so landing in a textarea would fight them.
-          startInView: true,
-          onClose: () => setEditing(null),
-        });
+        body = editorNode;
       } else if (tab === 'recent') {
         body = phase === 'loading'
           ? h('div', { className: 'mdedit-dock-empty' }, labels.loading)

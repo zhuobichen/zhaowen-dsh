@@ -381,6 +381,17 @@ test('client: the dock opens files read-only, editing is an explicit step', asyn
   assert.match(source, /if \(!viewing \|\| phase !== 'ready'\) return undefined/, 'polling stops while editing');
 });
 
+test('client: the editor textarea is uncontrolled so a stale render cannot move the caret', async () => {
+  // Regression guard: a controlled <textarea value> lets the dock's frequent
+  // re-renders (one per session event) write stale text back into the DOM
+  // mid-keystroke — the caret jumps and backspace eats the wrong character.
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /defaultValue: text/, 'the textarea must mount uncontrolled');
+  assert.doesNotMatch(source, /\bvalue: text\b/, 'no controlled value may be bound to the draft');
+  assert.match(source, /area\.value = text/, 'external updates must be written into the DOM explicitly');
+  assert.match(source, /onCompositionStart/, 'IME composition must be tracked');
+});
+
 test('client: find is wired to Ctrl+F and highlights hits in the read-only view', async () => {
   const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
   assert.match(source, /event\.key\.toLowerCase\(\) === 'f'/, 'Ctrl+F must open the find bar');
