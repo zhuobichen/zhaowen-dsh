@@ -393,6 +393,15 @@ test('client: the editor textarea is uncontrolled so a stale render cannot move 
   assert.match(source, /onCompositionStart/, 'IME composition must be tracked');
 });
 
+test('client: switching view→edit keeps the reading position', async () => {
+  // The read view is a <pre>, the editor a <textarea>; a fresh element starts at
+  // scrollTop 0, so clicking 编辑 used to throw the reader to the top of the file.
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /applyScrollRatio\(area, scrollRatioRef\.current\)/, 'the editor must restore the position');
+  assert.match(source, /scrollToOffset\(area, stateRef\.current\.text, hit\.start\)/, 'an active find hit must win over a fraction');
+  assert.match(source, /onScroll: \(event\) => rememberScroll\(event\.currentTarget\)/, 'both surfaces must remember their own scroll');
+});
+
 test('client: find is wired to Ctrl+F and highlights hits in the read-only view', async () => {
   const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
   assert.match(source, /event\.key\.toLowerCase\(\) === 'f'/, 'Ctrl+F must open the find bar');

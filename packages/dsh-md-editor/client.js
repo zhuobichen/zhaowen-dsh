@@ -613,6 +613,23 @@ window.__ModuleLoader__.load({
     // Editor overlay. Mounted inside the preview's content row (which is
     // position:relative), covering the rendered body while editing.
     // ------------------------------------------------------------------
+
+    /** Line height of `.mdedit-text` (13px font at 1.7). */
+    const EDITOR_LINE_HEIGHT = 22;
+
+    /** Scroll a container so the line holding `offset` sits mid-view. */
+    function scrollToOffset(node, text, offset) {
+      const lineIndex = text.slice(0, offset).split('\n').length - 1;
+      node.scrollTop = Math.max(0, lineIndex * EDITOR_LINE_HEIGHT - node.clientHeight / 2);
+    }
+
+    /** Restore a remembered fraction of the scrollable range. */
+    function applyScrollRatio(node, ratio) {
+      if (node === null) return;
+      const span = node.scrollHeight - node.clientHeight;
+      if (span > 0) node.scrollTop = ratio * span;
+    }
+
     function EditorLayer({ file, getLabels, onClose, startInView }) {
       const labels = getLabels();
       const [phase, setPhase] = useState('loading'); // loading | ready | load-error
@@ -672,6 +689,17 @@ window.__ModuleLoader__.load({
       const matchesRef = useRef(matches);
       matchesRef.current = matches;
 
+      // Scroll hand-off between the read view and the editor. Both elements are
+      // scroll containers with different typography, so a fraction of the
+      // scrollable range is the closest thing to "same place".
+      const viewRef = useRef(null);
+      const scrollRatioRef = useRef(0);
+      const rememberScroll = useCallback((node) => {
+        if (node === null) return;
+        const span = node.scrollHeight - node.clientHeight;
+        if (span > 0) scrollRatioRef.current = node.scrollTop / span;
+      }, []);
+
       // A shrinking hit list (file reloaded, query edited) must not strand the
       // cursor past the end.
       useEffect(() => {
@@ -703,10 +731,43 @@ window.__ModuleLoader__.load({
         area.setSelectionRange(hit.start, hit.end);
         if (!explicitStepRef.current) return;
         explicitStepRef.current = false;
-        const lineIndex = stateRef.current.text.slice(0, hit.start).split('\n').length - 1;
-        const lineHeight = 22; // matches the 13px/1.7 typography of .mdedit-text
-        area.scrollTop = Math.max(0, lineIndex * lineHeight - area.clientHeight / 2);
+        scrollToOffset(area, stateRef.current.text, hit.start);
       }, [viewing, findOpen, activeMatch, query]);
+
+      // Switching between the read view and the editor swaps a <pre> for a
+      // <textarea>: a fresh element starts at scrollTop 0, so clicking 编辑 used
+      // to throw the reader back to the top. Carry the position across, and when
+      // find is showing a hit, land on that hit instead of on a fraction.
+      const lastViewingRef = useRef(startInView === true);
+      useEffect(() => {
+        const was = lastViewingRef.current;
+        lastViewingRef.current = viewing;
+        if (was === viewing || phase !== 'ready') return undefined;
+        const frame = requestAnimationFrame(() => {
+          const hit = findOpen ? matchesRef.current[activeMatch] : undefined;
+          if (viewing) {
+            const pre = viewRef.current;
+            if (hit !== undefined) {
+              const node = activeMarkRef.current;
+              if (node !== null && typeof node.scrollIntoView === 'function') {
+                node.scrollIntoView({ block: 'center', behavior: 'auto' });
+              }
+            } else {
+              applyScrollRatio(pre, scrollRatioRef.current);
+            }
+            return;
+          }
+          const area = areaRef.current;
+          if (area === null) return;
+          if (hit !== undefined) {
+            area.setSelectionRange(hit.start, hit.end);
+            scrollToOffset(area, stateRef.current.text, hit.start);
+          } else {
+            applyScrollRatio(area, scrollRatioRef.current);
+          }
+        });
+        return () => cancelAnimationFrame(frame);
+      }, [viewing, phase, findOpen, activeMatch]);
 
       const stepMatch = useCallback((delta) => {
         explicitStepRef.current = true;
@@ -1065,14 +1126,19 @@ window.__ModuleLoader__.load({
           ])
           : viewing
             ? h('pre', {
+              ref: viewRef,
               className: 'mdedit-view',
               'data-empty': text.length === 0 ? 'true' : undefined,
               tabIndex: 0,
               'aria-label': labels.view + ' ' + file.path,
               onDoubleClick: () => setViewing(false),
+              // Remember where the reader was: switching to the editor should not
+              // cost them their place in a long draft.
+              onScroll: (event) => rememberScroll(event.currentTarget),
             }, viewText())
             : h('textarea', {
               ref: areaRef,
+              onScroll: (event) => rememberScroll(event.currentTarget),
               className: 'mdedit-text',
               // UNCONTROLLED on purpose. A controlled value lets a stale render
               // (the dock re-renders whenever any session updates) write the
