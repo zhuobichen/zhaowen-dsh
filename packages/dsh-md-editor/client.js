@@ -649,6 +649,9 @@ window.__ModuleLoader__.load({
       /** Live-following: the buffer is clean, so disk changes may land. */
       const following = phase === 'ready' && !dirty && status.kind !== 'saving';
 
+      // Latest hit list for effects that must not re-run on every recompute.
+      const explicitStepRef = useRef(false);
+
       // Find matches are plain offsets into the current text, recomputed when
       // either changes — so the 2s refresh keeps the hit list honest.
       const matches = useMemo(() => {
@@ -666,6 +669,9 @@ window.__ModuleLoader__.load({
         return found;
       }, [text, query]);
 
+      const matchesRef = useRef(matches);
+      matchesRef.current = matches;
+
       // A shrinking hit list (file reloaded, query edited) must not strand the
       // cursor past the end.
       useEffect(() => {
@@ -673,27 +679,37 @@ window.__ModuleLoader__.load({
         if (activeMatch >= matches.length) setActiveMatch(matches.length - 1);
       }, [matches, activeMatch]);
 
-      // Reading: scroll the active hit to the middle of the view.
+      // Reading: scroll the active hit to the middle of the view. Instant, not
+      // smooth: this fires on every keystroke in the find box, and a smooth
+      // animation there reads as the page drifting.
       useEffect(() => {
         if (!viewing || !findOpen) return;
         const node = activeMarkRef.current;
         if (node !== null && typeof node.scrollIntoView === 'function') {
-          node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          node.scrollIntoView({ block: 'center', behavior: 'auto' });
         }
       }, [viewing, findOpen, activeMatch, matches]);
 
-      // Editing: a textarea cannot render highlights, so select the hit and let
-      // focus bring it into view.
+      // Editing: a textarea cannot render highlights, so select the hit. It must
+      // NEVER take focus — the pointer is in the find box, and focusing the
+      // textarea would yank the caret into the document mid-word (the "cursor
+      // jumps down while I type" bug). Scrolling is done by line arithmetic and
+      // only for an explicit step, so typing never moves the document.
       useEffect(() => {
         if (viewing || !findOpen) return;
         const area = areaRef.current;
-        const hit = matches[activeMatch];
+        const hit = matchesRef.current[activeMatch];
         if (area === null || hit === undefined) return;
-        area.focus();
         area.setSelectionRange(hit.start, hit.end);
-      }, [viewing, findOpen, activeMatch, matches]);
+        if (!explicitStepRef.current) return;
+        explicitStepRef.current = false;
+        const lineIndex = stateRef.current.text.slice(0, hit.start).split('\n').length - 1;
+        const lineHeight = 22; // matches the 13px/1.7 typography of .mdedit-text
+        area.scrollTop = Math.max(0, lineIndex * lineHeight - area.clientHeight / 2);
+      }, [viewing, findOpen, activeMatch, query]);
 
       const stepMatch = useCallback((delta) => {
+        explicitStepRef.current = true;
         setActiveMatch((current) => {
           if (matches.length === 0) return 0;
           const next = (current + delta + matches.length) % matches.length;

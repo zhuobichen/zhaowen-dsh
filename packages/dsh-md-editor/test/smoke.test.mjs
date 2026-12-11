@@ -399,6 +399,10 @@ test('client: find is wired to Ctrl+F and highlights hits in the read-only view'
   assert.match(source, /className: 'mdedit-hit'/, 'hits must render as highlight nodes');
   assert.match(source, /'data-active': index === activeMatch/, 'the active hit must be distinguishable');
   assert.match(source, /setSelectionRange\(hit\.start, hit\.end\)/, 'editing mode must select the hit');
+  // Regression guard: focusing the textarea from the find effect yanked the
+  // caret into the document while the user was typing in the find box.
+  assert.doesNotMatch(source, /area\.focus\(\)/, 'the find effect must never steal focus');
+  assert.match(source, /matchesRef\.current\[activeMatch\]/, 'find must not re-run on every recompute');
 });
 
 test('client: every React hook it calls is destructured from the module table', async () => {
