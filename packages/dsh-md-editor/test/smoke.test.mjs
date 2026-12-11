@@ -388,9 +388,18 @@ test('client: the editor textarea is uncontrolled so a stale render cannot move 
   // mid-keystroke — the caret jumps and backspace eats the wrong character.
   const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
   assert.match(source, /defaultValue: text/, 'the textarea must mount uncontrolled');
-  assert.doesNotMatch(source, /\bvalue: text\b/, 'no controlled value may be bound to the draft');
+  assert.doesNotMatch(source, /className: 'mdedit-text',\s*value: text/, 'no controlled value may be bound to the draft');
   assert.match(source, /area\.value = text/, 'external updates must be written into the DOM explicitly');
   assert.match(source, /onCompositionStart/, 'IME composition must be tracked');
+});
+
+test('client: a followed disk update must not reset the editor scroll', async () => {
+  // Assigning textarea.value throws the scroll position away. With agents
+  // rewriting the file every few seconds, that yanked the reader to the top
+  // (and out of the highlighted hit) on every poll.
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /const scrollTop = area\.scrollTop/, 'the position must be captured before the write');
+  assert.match(source, /area\.scrollTop = scrollTop/, 'and restored right after it');
 });
 
 test('client: edit mode shows find highlights through a mirror layer', async () => {

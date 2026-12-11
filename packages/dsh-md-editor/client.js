@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
 
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+    const { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } = React;
 
     const NS = 'mdEditor';
     const API_LOAD = '/dsh-md-editor/api/load';
@@ -274,6 +274,7 @@ window.__ModuleLoader__.load({
   border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
   color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
 .mdedit-foot-grow{flex:1}
+.mdedit-build{flex:none;font-size:10px;opacity:.45;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 /* Find bar: one row under the header, styled like a browser's find box. */
 .mdedit-find{display:flex;align-items:center;gap:6px;flex:none;padding:6px 10px;
   border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
@@ -629,6 +630,8 @@ window.__ModuleLoader__.load({
     const EDITOR_LINE_HEIGHT = 22;
     /** Horizontal padding shared by `.mdedit-text` and its highlight backdrop. */
     const EDITOR_PAD_X = 14;
+    /** Stamped into the footer so a running build can be identified on sight. */
+    const BUILD_TAG = 'b13';
 
     /** Scroll a container so the line holding `offset` sits mid-view. */
     function scrollToOffset(node, text, offset) {
@@ -751,36 +754,48 @@ window.__ModuleLoader__.load({
       // is visible there too. This effect only keeps the CURSOR on the hit —
       // and never scrolls while the caret is the user's own (stealing the
       // document mid-keystroke is the bug this file already fixed twice).
-      useEffect(() => {
-        if (viewing || !findOpen) return;
+      const revealActiveHit = useCallback(() => {
         const area = areaRef.current;
         const hit = matchesRef.current[activeMatch];
         if (area === null || hit === undefined) return;
         const focused = typeof document !== 'undefined' && document.activeElement === area;
         if (!focused) area.setSelectionRange(hit.start, hit.end);
+        scrollToOffset(area, stateRef.current.text, hit.start);
+        syncBackdrop(area);
+      }, [activeMatch, syncBackdrop]);
+
+      // Layout effect, not a passive one: the textarea is brand new after the
+      // view→edit switch, and its content box has to be measurable before the
+      // scroll is authoritative.
+      useLayoutEffect(() => {
+        if (viewing || !findOpen) return;
+        const area = areaRef.current;
+        if (area === null) return;
+        const focused = typeof document !== 'undefined' && document.activeElement === area;
         if (focused && !explicitStepRef.current) return;
         explicitStepRef.current = false;
-        scrollToOffset(area, stateRef.current.text, hit.start); syncBackdrop(area);
-      }, [viewing, findOpen, activeMatch, query]);
+        revealActiveHit();
+      }, [viewing, findOpen, activeMatch, query, revealActiveHit]);
 
       // Switching between the read view and the editor swaps a <pre> for a
       // <textarea>: a fresh element starts at scrollTop 0, so clicking 编辑 used
       // to throw the reader back to the top. Carry the position across, and when
       // find is showing a hit, land on that hit instead of on a fraction.
       const lastViewingRef = useRef(startInView === true);
-      useEffect(() => {
+      useLayoutEffect(() => {
         const was = lastViewingRef.current;
         lastViewingRef.current = viewing;
         if (was === viewing || phase !== 'ready') return undefined;
+        if (!viewing && findOpen && matchesRef.current.length > 0) {
+          revealActiveHit();
+          return undefined;
+        }
         const frame = requestAnimationFrame(() => {
-          const hit = findOpen ? matchesRef.current[activeMatch] : undefined;
           if (viewing) {
             const pre = viewRef.current;
-            if (hit !== undefined) {
-              const node = activeMarkRef.current;
-              if (node !== null && typeof node.scrollIntoView === 'function') {
-                node.scrollIntoView({ block: 'center', behavior: 'auto' });
-              }
+            const node = activeMarkRef.current;
+            if (findOpen && node !== null && typeof node.scrollIntoView === 'function') {
+              node.scrollIntoView({ block: 'center', behavior: 'auto' });
             } else {
               applyScrollRatio(pre, scrollRatioRef.current);
             }
@@ -788,15 +803,11 @@ window.__ModuleLoader__.load({
           }
           const area = areaRef.current;
           if (area === null) return;
-          if (hit !== undefined) {
-            area.setSelectionRange(hit.start, hit.end);
-            scrollToOffset(area, stateRef.current.text, hit.start); syncBackdrop(area);
-          } else {
-            applyScrollRatio(area, scrollRatioRef.current); syncBackdrop(area);
-          }
+          applyScrollRatio(area, scrollRatioRef.current);
+          syncBackdrop(area);
         });
         return () => cancelAnimationFrame(frame);
-      }, [viewing, phase, findOpen, activeMatch]);
+      }, [viewing, phase, findOpen, revealActiveHit, syncBackdrop]);
 
       // Re-align the highlight backdrop after any paint that could move text:
       // new content, new query, or a resize that changes the wrap points.
@@ -867,19 +878,29 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void load(); }, [load]);
 
-      // Push programmatic text changes (load, retry) into the uncontrolled
-      // textarea. A user keystroke already left the DOM in sync, so this is a
-      // no-op then — which is exactly what keeps the caret where it was.
+      // Push programmatic text changes (load, retry, a followed disk update)
+      // into the uncontrolled textarea. A user keystroke already left the DOM in
+      // sync, so this is a no-op then — which is exactly what keeps the caret
+      // where it was.
+      //
+      // Assigning `.value` throws the scroll position away. While the file is
+      // being edited by an agent, that means the reader is yanked back to the
+      // top every couple of seconds — so put the scroll back where it was.
       useEffect(() => {
         const area = areaRef.current;
         if (area === null || viewing || composingRef.current) return;
         if (area.value === text) return;
         const start = area.selectionStart;
         const end = area.selectionEnd;
+        const scrollTop = area.scrollTop;
+        const scrollLeft = area.scrollLeft;
         area.value = text;
         const max = text.length;
         area.setSelectionRange(Math.min(start, max), Math.min(end, max));
-      }, [text, viewing]);
+        area.scrollTop = scrollTop;
+        area.scrollLeft = scrollLeft;
+        syncBackdrop(area);
+      }, [text, viewing, syncBackdrop]);
 
       // Follow the file on disk whenever the buffer is CLEAN — in both modes.
       // The point is high-speed human/AI collaboration: an agent's rewrite shows
@@ -1287,6 +1308,8 @@ window.__ModuleLoader__.load({
           }, '🔍 ' + labels.find)
           : null,
         h('span', { key: 'h' }, viewing ? labels.viewHint : following ? labels.followHint : labels.hint),
+        // Build stamp: tells a stale browser bundle apart from a real bug.
+        h('span', { key: 'b', className: 'mdedit-build', title: 'build' }, BUILD_TAG),
       ].filter(Boolean));
 
       return h('div', {
