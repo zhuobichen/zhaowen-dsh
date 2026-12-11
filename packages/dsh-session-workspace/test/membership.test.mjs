@@ -113,6 +113,46 @@ test('path comparison accepts forward slashes', () => {
   assert.equal(m.planMembership(state, SESSION, 'D:/总管').ok, true);
 });
 
+test('resolveWorkspace accepts a name, a prefix, an id and a path', () => {
+  const { state } = m.readWorkspaceState(file);
+  assert.equal(m.resolveWorkspace(state, '个人管理').workspace.path, TARGET);
+  assert.equal(m.resolveWorkspace(state, '个人').workspace.path, TARGET);
+  assert.equal(m.resolveWorkspace(state, 'w-personal').workspace.path, TARGET);
+  assert.equal(m.resolveWorkspace(state, 'D:/总管').workspace.path, TARGET);
+  // Case and stray whitespace must not matter.
+  assert.equal(m.resolveWorkspace(state, ' 论文工程 ').workspace.path, OLD);
+});
+
+test('resolveWorkspace refuses to guess when a name is ambiguous', () => {
+  const { state } = m.readWorkspaceState(file);
+  // Both titles start with 工 after the fixture is extended below.
+  state.tables.workspaces['w-other'] = {
+    path: 'E:\\工件B', title: '工程乙', sessionIds: [], createdAt: '2026-10-03T00:00:00.000Z', updatedAt: '2026-10-03T00:00:00.000Z',
+  };
+  state.tables.workspaces['w-third'] = {
+    path: 'E:\\工件C', title: '工程丙', sessionIds: [], createdAt: '2026-10-04T00:00:00.000Z', updatedAt: '2026-10-04T00:00:00.000Z',
+  };
+  const result = m.resolveWorkspace(state, '工程');
+  assert.equal(result.ok, false);
+  assert.equal(result.ambiguous, true);
+  assert.equal(result.candidates.length, 2);
+});
+
+test('resolveWorkspace lists every workspace as a candidate when nothing matches', () => {
+  const { state } = m.readWorkspaceState(file);
+  const result = m.resolveWorkspace(state, '不存在的名字');
+  assert.equal(result.ok, false);
+  assert.ok(result.candidates.length >= 2);
+});
+
+test('listWorkspaces reports title, path and membership count', () => {
+  const { state } = m.readWorkspaceState(file);
+  const rows = m.listWorkspaces(state);
+  const personal = rows.find(row => row.path === TARGET);
+  assert.equal(personal.title, '个人管理');
+  assert.equal(typeof personal.count, 'number');
+});
+
 test('the original file is backed up verbatim', () => {
   const { state } = m.readWorkspaceState(file);
   const before = readFileSync(file, 'utf8');

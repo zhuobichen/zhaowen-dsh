@@ -24,7 +24,7 @@ import {
   applyMove, canonicalDir, diagnoseLog, findSessionArtifact, listSessionsAt, parseHeader, planMove,
   readArtifactText, repairLog, scanAllLogs,
 } from './move.js';
-import { applyMembership, readWorkspaceState, verifyMembership } from './membership.js';
+import { applyMembership, listWorkspaces, readWorkspaceState, resolveWorkspace, verifyMembership } from './membership.js';
 
 export const name = 'session-workspace';
 export const inject = {
@@ -100,6 +100,8 @@ export function apply(ctx) {
       '把一个已有会话迁移到另一个工作区。工作区归属要求两件事一致：会话存储头的 cwd，'
       + '以及该工作区的 sessionIds 登记。本工具同时改这两处——只改前者会让会话从旧工作区消失、'
       + '又不出现在新工作区（孤立状态）。'
+      + '目标用 workspace 给（工作区名字/id，支持部分匹配，如「个人管理」），不必手打目录，避免手滑；'
+      + '也接受 targetDir 绝对路径。'
       + '默认只体检：返回当前 cwd、目标目录、能否迁移；确认后传 apply=true 才真正改写。'
       + '改写前自动备份会话文件、清投影缓存、回读校验，并把 id 从所有工作区摘除后登记到目标工作区。'
       + '若会话头已经是目标 cwd 但侧栏看不到（孤立），也可 apply=true 让它重新登记。'
@@ -107,10 +109,14 @@ export function apply(ctx) {
     parameters: {
       type: 'object',
       additionalProperties: false,
-      required: ['sessionId', 'targetDir'],
+      required: ['sessionId'],
       properties: {
         sessionId: { type: 'string', description: '要迁移的会话 id（完整 id）。' },
-        targetDir: { type: 'string', description: '目标工作区目录的绝对路径；必须已存在。' },
+        workspace: {
+          type: 'string',
+          description: '目标工作区的名字/id，支持部分匹配（如「个人管理」「个人」）。推荐用它——不用手打目录就不会手滑。',
+        },
+        targetDir: { type: 'string', description: '目标工作区目录的绝对路径（workspace 的替代写法）；必须已存在。' },
         apply: { type: 'boolean', description: 'true 才真正改写；缺省只体检。' },
       },
     },
@@ -182,9 +188,38 @@ export function apply(ctx) {
     isConcurrencySafe: () => false,
     async execute(args) {
       const sessionId = typeof args?.sessionId === 'string' ? args.sessionId : '';
-      const targetDir = typeof args?.targetDir === 'string' ? args.targetDir : '';
       const apply = args?.apply === true;
       const notes = [];
+
+      // Resolve the destination first: a workspace NAME is the spelling that
+      // cannot be mistyped, so it is preferred over a raw path.
+      let targetDir = typeof args?.targetDir === 'string' ? args.targetDir : '';
+      const workspaceQuery = typeof args?.workspace === 'string' ? args.workspace.trim() : '';
+      if (targetDir.length === 0 && workspaceQuery.length > 0) {
+        let state;
+        try {
+          state = readWorkspaceState().state;
+        } catch (error) {
+          return { ok: false, sessionId, problems: [`读不到 workspace.json：${String(error?.message ?? error)}`] };
+        }
+        const resolved = resolveWorkspace(state, workspaceQuery);
+        if (resolved.ok !== true) {
+          const available = (resolved.candidates ?? []).map(row => `${row.title || '(无标题)'} → ${row.path}`);
+          return {
+            ok: false,
+            sessionId,
+            problems: [
+              ...resolved.problems ?? [],
+              ...(resolved.ambiguous === true ? [] : ['可选的工作区：', ...available]),
+            ],
+          };
+        }
+        targetDir = resolved.workspace.path;
+        notes.push(`「${workspaceQuery}」识别为「${resolved.workspace.title || resolved.workspace.id}」→ ${targetDir}`);
+      }
+      if (targetDir.length === 0) {
+        return { ok: false, sessionId, problems: ['需要 workspace（工作区名字/id）或 targetDir（目录）'] };
+      }
 
       if (isLive(sessionId)) {
         return {
@@ -304,24 +339,38 @@ export function apply(ctx) {
   ctx.tools.register({
     name: 'session_workspace_list',
     description:
-      '按工作区目录列出会话：给定一个目录路径，返回所有当前归属该目录的会话 id 与创建时间。'
-      + '用于迁移前确认「这个工作区下现在有哪些会话」，或核对迁移结果。',
+      '列出工作区；也可按目录反查会话。'
+      + '不给 dir 时返回所有已登记的工作区（名字 / 目录 / 会话数）——迁移前用它确认目标该叫什么，不用手打路径。'
+      + '给 dir 时返回所有归属该目录的会话 id 与创建时间。',
     parameters: {
       type: 'object',
       additionalProperties: false,
-      required: ['dir'],
       properties: {
-        dir: { type: 'string', description: '工作区目录绝对路径。' },
+        dir: { type: 'string', description: '工作区目录绝对路径；省略则列出所有工作区。' },
       },
     },
     output: {
       schema: {
         type: 'object',
         additionalProperties: false,
-        required: ['ok', 'dir', 'sessions'],
+        required: ['ok', 'workspaces', 'sessions'],
         properties: {
           ok: { type: 'boolean' },
           dir: { type: 'string' },
+          workspaces: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'title', 'path'],
+              properties: {
+                id: { type: 'string' },
+                title: { type: 'string' },
+                path: { type: 'string' },
+                count: { type: 'number' },
+              },
+            },
+          },
           sessions: {
             type: 'array',
             items: {
@@ -337,7 +386,11 @@ export function apply(ctx) {
         },
       },
       render: (_args, value) => {
-        if (value.ok !== true) return [{ type: 'text', text: `session_workspace_list: ${value.dir} 不是可读目录` }];
+        if (value.ok !== true) return [{ type: 'text', text: 'session_workspace_list: 读取失败' }];
+        if (value.workspaces.length > 0) {
+          const rows = value.workspaces.map(row => `  ${(row.title || row.id).padEnd(0)}  →  ${row.path}  (${row.count ?? 0})`);
+          return [{ type: 'text', text: `工作区 ${value.workspaces.length} 个:\n${rows.join('\n')}` }];
+        }
         if (value.sessions.length === 0) return [{ type: 'text', text: `${value.dir}: 没有归属这里的会话` }];
         const rows = value.sessions.map(row => `  ${row.id}`);
         return [{ type: 'text', text: `${value.dir} 下 ${value.sessions.length} 个会话:\n${rows.join('\n')}` }];
@@ -346,10 +399,23 @@ export function apply(ctx) {
     isConcurrencySafe: () => true,
     async execute(args) {
       const dir = typeof args?.dir === 'string' ? args.dir : '';
+      if (dir.length === 0) {
+        try {
+          const workspaces = listWorkspaces(readWorkspaceState().state);
+          return { ok: true, dir: '', workspaces, sessions: [] };
+        } catch (error) {
+          return { ok: false, dir, workspaces: [], sessions: [], problems: [String(error?.message ?? error)] };
+        }
+      }
       const target = canonicalDir(dir);
-      if (target === undefined) return { ok: false, dir, sessions: [] };
+      if (target === undefined) return { ok: false, dir, workspaces: [], sessions: [] };
       const sessions = await listSessionsAt(target);
-      return { ok: true, dir: target, sessions: sessions.map(row => ({ id: row.id, createdAt: row.createdAt })) };
+      return {
+        ok: true,
+        dir: target,
+        workspaces: [],
+        sessions: sessions.map(row => ({ id: row.id, createdAt: row.createdAt })),
+      };
     },
   });
 

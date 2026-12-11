@@ -30,10 +30,23 @@
 
 | 工具 | 作用 |
 | --- | --- |
-| `session_move_workspace` | 迁移。**默认只体检**（返回当前 cwd、目标目录、日志健康度），`apply: true` 才改写 |
-| `session_workspace_list` | 按目录反查：这个工作区下现在有哪些会话 |
+| `session_move_workspace` | 迁移。目标用 **`workspace`（工作区名字）** 或 `targetDir`（目录）；**默认只体检**（返回当前 cwd、目标目录、日志健康度），`apply: true` 才改写 |
+| `session_workspace_list` | 不带参数 → 列出所有工作区（名字 / 目录 / 会话数）；给 `dir` → 按目录反查会话 |
 | `session_repair_log` | 体检/修复单个会话的帧结构（单帧损坏 → 拆帧，内容不变） |
 | `session_scan_logs` | 扫描全部会话日志，列出会被 DSH 静默跳过的；`repair: true` 顺手修 |
+
+### 不用手打目录
+
+迁移的目标写成**工作区名字**即可，插件自己去 `workspace.json` 里认：
+
+```
+session_move_workspace { sessionId, workspace: "个人" }
+→ 「个人」识别为「个人管理」→ D:\总管
+```
+
+匹配顺序：精确标题/ID/路径 → 标题或路径前缀 → 标题或路径包含。
+大小写、空格、`\` 与 `/` 的写法都不影响。**一旦有歧义就拒绝执行并列出候选**，
+绝不猜——猜错的代价是把会话搬到别的地方。
 
 ### 侧栏里会话「莫名消失」先跑这个
 

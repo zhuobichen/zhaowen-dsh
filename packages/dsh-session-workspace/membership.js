@@ -62,6 +62,63 @@ export function homesOf(state, sessionId) {
 }
 
 /**
+ * Every registered workspace, in registration order.
+ * @param {object} state - parsed workspace.json.
+ * @returns {{id:string, title:string, path:string, count:number}[]}
+ */
+export function listWorkspaces(state) {
+  return records(state).map(([id, record]) => ({
+    id,
+    title: typeof record.title === 'string' ? record.title : '',
+    path: record.path,
+    count: Array.isArray(record.sessionIds) ? record.sessionIds.length : 0,
+  }));
+}
+
+/** Loose comparison key: case, spacing, separator spelling and trailing separators do not matter. */
+function keyOf(value) {
+  return String(value).toLowerCase().replace(/\s+/g, '').replaceAll('\\', '/').replace(/\/+$/, '');
+}
+
+/**
+ * Resolve a human-written workspace reference to exactly one workspace.
+ *
+ * The point is to avoid typing a path: `个人管理`, `个人`, or a workspace id all
+ * work, and anything ambiguous comes back as a candidate list instead of a
+ * guess — a wrong guess here moves a session somewhere the user did not mean.
+ *
+ * @param {object} state - parsed workspace.json.
+ * @param {string} query - title, id, or path fragment.
+ * @returns {{ok:boolean, workspace?:object, candidates?:object[], ambiguous?:boolean, problems?:string[]}}
+ */
+export function resolveWorkspace(state, query) {
+  const all = listWorkspaces(state);
+  const raw = String(query ?? '').trim();
+  if (raw.length === 0) return { ok: false, problems: ['需要 workspace（工作区名字/id）或 targetDir（目录）'] };
+  const needle = keyOf(raw);
+
+  const exact = all.filter((row) => keyOf(row.title) === needle || keyOf(row.id) === needle || keyOf(row.path) === needle);
+  if (exact.length === 1) return { ok: true, workspace: exact[0] };
+  if (exact.length > 1) {
+    return { ok: false, ambiguous: true, candidates: exact, problems: [`「${raw}」精确匹配到多个工作区，请指定 id`] };
+  }
+
+  const prefixed = all.filter((row) => keyOf(row.title).startsWith(needle) || keyOf(row.path).startsWith(needle));
+  if (prefixed.length === 1) return { ok: true, workspace: prefixed[0] };
+  if (prefixed.length > 1) {
+    return { ok: false, ambiguous: true, candidates: prefixed, problems: [`「${raw}」前缀匹配到 ${prefixed.length} 个工作区`] };
+  }
+
+  const contained = all.filter((row) => keyOf(row.title).includes(needle) || keyOf(row.path).includes(needle));
+  if (contained.length === 1) return { ok: true, workspace: contained[0] };
+  if (contained.length > 1) {
+    return { ok: false, ambiguous: true, candidates: contained, problems: [`「${raw}」匹配到 ${contained.length} 个工作区`] };
+  }
+
+  return { ok: false, candidates: all, problems: [`没有名字或目录含「${raw}」的工作区`] };
+}
+
+/**
  * Plan a membership change without writing.
  * @param {object} state - parsed workspace.json.
  * @param {string} sessionId - the session.
