@@ -381,6 +381,14 @@ test('client: the dock opens files read-only, editing is an explicit step', asyn
   assert.match(source, /if \(!viewing \|\| phase !== 'ready'\) return undefined/, 'polling stops while editing');
 });
 
+test('client: find is wired to Ctrl+F and highlights hits in the read-only view', async () => {
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /event\.key\.toLowerCase\(\) === 'f'/, 'Ctrl+F must open the find bar');
+  assert.match(source, /className: 'mdedit-hit'/, 'hits must render as highlight nodes');
+  assert.match(source, /'data-active': index === activeMatch/, 'the active hit must be distinguishable');
+  assert.match(source, /setSelectionRange\(hit\.start, hit\.end\)/, 'editing mode must select the hit');
+});
+
 test('client: every React hook it calls is destructured from the module table', async () => {
   // Regression guard: `useMemo` once reached the dock without being taken off
   // `React`, which threw at first render and looked like a dead button.

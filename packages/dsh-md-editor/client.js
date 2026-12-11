@@ -52,6 +52,12 @@ window.__ModuleLoader__.load({
       'editor.enterEdit': '编辑',
       'editor.done': '完成',
       'editor.doneTitle': '没有改动 · 返回只读',
+      'editor.find': '查找',
+      'editor.findPlaceholder': '查找…',
+      'editor.findNext': '下一个（Enter）',
+      'editor.findPrev': '上一个（Shift+Enter）',
+      'editor.findNone': '没有匹配',
+      'editor.findClose': '关闭查找',
       'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
       'editor.viewDirty': '只读 · 点「编辑」修改',
       'editor.save': '保存',
@@ -109,6 +115,12 @@ window.__ModuleLoader__.load({
       'editor.enterEdit': 'Edit',
       'editor.done': 'Done',
       'editor.doneTitle': 'No changes · back to read-only',
+      'editor.find': 'Find',
+      'editor.findPlaceholder': 'Find…',
+      'editor.findNext': 'Next (Enter)',
+      'editor.findPrev': 'Previous (Shift+Enter)',
+      'editor.findNone': 'No match',
+      'editor.findClose': 'Close find',
       'editor.viewHint': 'Read-only · follows the file on disk every 2s',
       'editor.viewDirty': 'Read-only · press Edit to change',
       'editor.save': 'Save',
@@ -242,6 +254,23 @@ window.__ModuleLoader__.load({
   border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
   color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
 .mdedit-foot-grow{flex:1}
+/* Find bar: one row under the header, styled like a browser's find box. */
+.mdedit-find{display:flex;align-items:center;gap:6px;flex:none;padding:6px 10px;
+  border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
+  background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.05))}
+.mdedit-find-input{flex:1 1 auto;min-width:0;height:26px;box-sizing:border-box;padding:0 8px;
+  appearance:none;border:0.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.16));border-radius:var(--dsw-radius-sm,6px);
+  background:var(--dsw-alias-bg-layer-1,#fff);color:inherit;font-size:12px;outline:none}
+.mdedit-find-input:focus{border-color:var(--dsw-alias-brand-primary,#4d6bfe)}
+.mdedit-find-count{flex:none;min-width:38px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums;
+  color:var(--dsw-alias-label-tertiary,#999)}
+.mdedit-ib-mini{height:24px;padding:0 7px;font-size:12px}
+.mdedit-foot-link{appearance:none;border:0;background:transparent;padding:0 2px;cursor:pointer;
+  color:var(--dsw-alias-label-tertiary,#999);font-size:11px;white-space:nowrap}
+.mdedit-foot-link:hover{color:var(--dsw-alias-label-primary,#222)}
+/* Hits: every occurrence is tinted, the active one is brand-coloured. */
+.mdedit-hit{background:rgba(255,208,0,.35);color:inherit;border-radius:2px;padding:0 1px}
+.mdedit-hit[data-active="true"]{background:var(--dsw-alias-brand-primary,#4d6bfe);color:#fff}
 .mdedit-center{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary,#666);font-size:13px}
 .mdedit-hist-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 0}
 .mdedit-hist-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:7px 12px;
@@ -363,6 +392,12 @@ window.__ModuleLoader__.load({
         enterEdit: tr(t, 'editor.enterEdit', zh['editor.enterEdit']),
         done: tr(t, 'editor.done', zh['editor.done']),
         doneTitle: tr(t, 'editor.doneTitle', zh['editor.doneTitle']),
+        find: tr(t, 'editor.find', zh['editor.find']),
+        findPlaceholder: tr(t, 'editor.findPlaceholder', zh['editor.findPlaceholder']),
+        findNext: tr(t, 'editor.findNext', zh['editor.findNext']),
+        findPrev: tr(t, 'editor.findPrev', zh['editor.findPrev']),
+        findNone: tr(t, 'editor.findNone', zh['editor.findNone']),
+        findClose: tr(t, 'editor.findClose', zh['editor.findClose']),
         viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
         viewDirty: tr(t, 'editor.viewDirty', zh['editor.viewDirty']),
         save: tr(t, 'editor.save', zh['editor.save']),
@@ -574,7 +609,12 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState({ kind: 'idle' }); // idle|saving|saved|error
       const [bar, setBar] = useState(null); // {kind:'conflict'|'error', message}
       const [loadError, setLoadError] = useState('');
+      const [findOpen, setFindOpen] = useState(false);
+      const [query, setQuery] = useState('');
+      const [activeMatch, setActiveMatch] = useState(0);
       const areaRef = useRef(null);
+      const findInputRef = useRef(null);
+      const activeMarkRef = useRef(null);
       const mountedRef = useRef(true);
       const viewingRef = useRef(startInView === true);
       viewingRef.current = viewing;
@@ -587,6 +627,74 @@ window.__ModuleLoader__.load({
       stateRef.current = { text, savedText, phase, status };
 
       const dirty = phase === 'ready' && text !== savedText;
+
+      // Find matches are plain offsets into the current text, recomputed when
+      // either changes — so the 2s refresh keeps the hit list honest.
+      const matches = useMemo(() => {
+        if (query.length === 0) return [];
+        const haystack = text.toLowerCase();
+        const needle = query.toLowerCase();
+        const found = [];
+        let at = 0;
+        for (;;) {
+          const hit = haystack.indexOf(needle, at);
+          if (hit < 0) break;
+          found.push({ start: hit, end: hit + needle.length });
+          at = hit + Math.max(1, needle.length);
+        }
+        return found;
+      }, [text, query]);
+
+      // A shrinking hit list (file reloaded, query edited) must not strand the
+      // cursor past the end.
+      useEffect(() => {
+        if (matches.length === 0) { if (activeMatch !== 0) setActiveMatch(0); return; }
+        if (activeMatch >= matches.length) setActiveMatch(matches.length - 1);
+      }, [matches, activeMatch]);
+
+      // Reading: scroll the active hit to the middle of the view.
+      useEffect(() => {
+        if (!viewing || !findOpen) return;
+        const node = activeMarkRef.current;
+        if (node !== null && typeof node.scrollIntoView === 'function') {
+          node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+      }, [viewing, findOpen, activeMatch, matches]);
+
+      // Editing: a textarea cannot render highlights, so select the hit and let
+      // focus bring it into view.
+      useEffect(() => {
+        if (viewing || !findOpen) return;
+        const area = areaRef.current;
+        const hit = matches[activeMatch];
+        if (area === null || hit === undefined) return;
+        area.focus();
+        area.setSelectionRange(hit.start, hit.end);
+      }, [viewing, findOpen, activeMatch, matches]);
+
+      const stepMatch = useCallback((delta) => {
+        setActiveMatch((current) => {
+          if (matches.length === 0) return 0;
+          const next = (current + delta + matches.length) % matches.length;
+          return next;
+        });
+      }, [matches.length]);
+
+      const openFind = useCallback(() => {
+        setFindOpen(true);
+        requestAnimationFrame(() => {
+          if (findInputRef.current !== null) {
+            findInputRef.current.focus();
+            findInputRef.current.select();
+          }
+        });
+      }, []);
+
+      const closeFind = useCallback(() => {
+        setFindOpen(false);
+        setQuery('');
+        if (!viewingRef.current && areaRef.current !== null) areaRef.current.focus();
+      }, []);
 
       const load = useCallback(async () => {
         setPhase('loading');
@@ -695,8 +803,9 @@ window.__ModuleLoader__.load({
         onClose();
       }, [onClose]);
 
-      // Ctrl+S saves; Esc closes (with the unsaved-changes guard). Capture on
-      // the layer so the host's page shortcuts do not also fire.
+      // Ctrl+S saves, Ctrl+F finds; Esc unwinds one layer at a time (find bar,
+      // then the editor). Capture on the layer so the host's page shortcuts do
+      // not also fire.
       const onKeyDown = useCallback((event) => {
         if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
           event.preventDefault();
@@ -704,7 +813,19 @@ window.__ModuleLoader__.load({
           void save(false);
           return;
         }
+        if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+          event.preventDefault();
+          event.stopPropagation();
+          openFind();
+          return;
+        }
         if (event.key === 'Escape') {
+          if (findOpen) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeFind();
+            return;
+          }
           // Esc closes only from the text area while editing; on a button it
           // stays native. A read-only view has no draft to lose, so it closes
           // from anywhere.
@@ -713,7 +834,7 @@ window.__ModuleLoader__.load({
           event.stopPropagation();
           requestClose();
         }
-      }, [save, requestClose]);
+      }, [save, requestClose, openFind, closeFind, findOpen]);
 
       // Tab inserts two spaces instead of leaving the editor.
       const onAreaKeyDown = useCallback((event) => {
@@ -797,6 +918,28 @@ window.__ModuleLoader__.load({
           : null,
       ]);
 
+      // Highlighting needs real nodes, so the read-only body is composed from
+      // the match offsets. The active hit carries a ref so it can scroll itself
+      // into view.
+      const viewText = () => {
+        if (text.length === 0) return labels.viewDirty;
+        if (matches.length === 0) return text;
+        const nodes = [];
+        let cursor = 0;
+        matches.forEach((hit, index) => {
+          if (hit.start > cursor) nodes.push(text.slice(cursor, hit.start));
+          nodes.push(h('mark', {
+            key: 'hit-' + index,
+            className: 'mdedit-hit',
+            'data-active': index === activeMatch ? 'true' : undefined,
+            ref: index === activeMatch ? activeMarkRef : undefined,
+          }, text.slice(hit.start, hit.end)));
+          cursor = hit.end;
+        });
+        if (cursor < text.length) nodes.push(text.slice(cursor));
+        return nodes;
+      };
+
       const body = phase === 'loading'
         ? h('div', { className: 'mdedit-center' }, labels.loading)
         : phase === 'load-error'
@@ -811,7 +954,7 @@ window.__ModuleLoader__.load({
               tabIndex: 0,
               'aria-label': labels.view + ' ' + file.path,
               onDoubleClick: () => setViewing(false),
-            }, text.length === 0 ? labels.viewDirty : text)
+            }, viewText())
             : h('textarea', {
               ref: areaRef,
               className: 'mdedit-text',
@@ -831,17 +974,70 @@ window.__ModuleLoader__.load({
               'aria-label': labels.title,
             });
 
+      // Paste clipboard search onto the caret: openFind focuses and selects the
+      // box, so Cmd/Ctrl+V works the way a browser find bar does.
+      const findBar = !findOpen ? null : h('div', { className: 'mdedit-find' }, [
+        h('input', {
+          key: 'q',
+          ref: findInputRef,
+          className: 'mdedit-find-input',
+          type: 'text',
+          value: query,
+          spellCheck: false,
+          placeholder: labels.findPlaceholder,
+          'aria-label': labels.find,
+          onChange: (event) => { setQuery(event.target.value); setActiveMatch(0); },
+          onKeyDown: (event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              stepMatch(event.shiftKey ? -1 : 1);
+              return;
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              closeFind();
+            }
+          },
+        }),
+        h('span', { key: 'c', className: 'mdedit-find-count' },
+          query.length === 0 ? '' : matches.length === 0 ? labels.findNone : (activeMatch + 1) + '/' + matches.length),
+        h('button', {
+          key: 'prev', type: 'button', className: 'mdedit-ib mdedit-ib-mini',
+          disabled: matches.length === 0,
+          title: labels.findPrev, 'aria-label': labels.findPrev,
+          onClick: () => stepMatch(-1),
+        }, '↑'),
+        h('button', {
+          key: 'next', type: 'button', className: 'mdedit-ib mdedit-ib-mini',
+          disabled: matches.length === 0,
+          title: labels.findNext, 'aria-label': labels.findNext,
+          onClick: () => stepMatch(1),
+        }, '↓'),
+        h('button', {
+          key: 'x', type: 'button', className: 'mdedit-ib mdedit-ib-mini',
+          title: labels.findClose, 'aria-label': labels.findClose,
+          onClick: closeFind,
+        }, '✕'),
+      ]);
+
       const foot = h('div', { className: 'mdedit-foot' }, [
         h('span', { key: 'c' }, lineCount + ' ' + labels.lines + ' · ' + text.length + ' ' + labels.chars),
         h('span', { key: 'g', className: 'mdedit-foot-grow' }),
+        phase === 'ready'
+          ? h('button', {
+            key: 'f', type: 'button', className: 'mdedit-foot-link',
+            onClick: openFind, title: 'Ctrl+F',
+          }, '🔍 ' + labels.find)
+          : null,
         h('span', { key: 'h' }, viewing ? labels.viewHint : labels.hint),
-      ]);
+      ].filter(Boolean));
 
       return h('div', {
         className: 'mdedit-layer',
         'data-mdedit-layer': true,
         onKeyDownCapture: onKeyDown,
-      }, [head, barNode, body, foot].filter(Boolean));
+      }, [head, findBar, barNode, body, foot].filter(Boolean));
     }
 
     // ------------------------------------------------------------------
