@@ -255,6 +255,14 @@ window.__ModuleLoader__.load({
   padding:12px 14px;background:transparent;color:var(--dsw-alias-label-primary,#222);
   font:13px/1.7 var(--dsw-font-mono,ui-monospace,Consolas,"Courier New",monospace);
   white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+/* The editor sits on a mirror that draws the find highlights: identical type
+   metrics, transparent glyphs, pointer-transparent. */
+.mdedit-edit-wrap{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.mdedit-backdrop{position:absolute;inset:0;box-sizing:border-box;overflow:hidden;pointer-events:none;
+  padding:12px 14px;color:transparent;background:transparent;
+  font:13px/1.7 var(--dsw-font-mono,ui-monospace,Consolas,"Courier New",monospace);
+  white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+.mdedit-edit-wrap>.mdedit-text{position:relative;z-index:1}
 .mdedit-text::placeholder{color:var(--dsw-alias-label-tertiary,#999)}
 /* Read-only view: same typography as the editor so switching modes does not
    shift the text, but plain prose instead of a monospace editing surface. */
@@ -280,9 +288,12 @@ window.__ModuleLoader__.load({
 .mdedit-foot-link{appearance:none;border:0;background:transparent;padding:0 2px;cursor:pointer;
   color:var(--dsw-alias-label-tertiary,#999);font-size:11px;white-space:nowrap}
 .mdedit-foot-link:hover{color:var(--dsw-alias-label-primary,#222)}
-/* Hits: every occurrence is tinted, the active one is brand-coloured. */
-.mdedit-hit{background:rgba(255,208,0,.35);color:inherit;border-radius:2px;padding:0 1px}
+/* Hits: every occurrence is tinted, the active one is brand-coloured. No
+   padding — the backdrop mirror must keep every glyph on the same column. */
+.mdedit-hit{background:rgba(255,208,0,.35);color:inherit;border-radius:2px;padding:0}
 .mdedit-hit[data-active="true"]{background:var(--dsw-alias-brand-primary,#4d6bfe);color:#fff}
+.mdedit-backdrop .mdedit-hit{color:transparent}
+.mdedit-backdrop .mdedit-hit[data-active="true"]{background:rgba(77,107,254,.45)}
 .mdedit-center{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary,#666);font-size:13px}
 .mdedit-hist-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 0}
 .mdedit-hist-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:7px 12px;
@@ -616,6 +627,8 @@ window.__ModuleLoader__.load({
 
     /** Line height of `.mdedit-text` (13px font at 1.7). */
     const EDITOR_LINE_HEIGHT = 22;
+    /** Horizontal padding shared by `.mdedit-text` and its highlight backdrop. */
+    const EDITOR_PAD_X = 14;
 
     /** Scroll a container so the line holding `offset` sits mid-view. */
     function scrollToOffset(node, text, offset) {
@@ -693,11 +706,27 @@ window.__ModuleLoader__.load({
       // scroll containers with different typography, so a fraction of the
       // scrollable range is the closest thing to "same place".
       const viewRef = useRef(null);
+      const backdropRef = useRef(null);
       const scrollRatioRef = useRef(0);
       const rememberScroll = useCallback((node) => {
         if (node === null) return;
         const span = node.scrollHeight - node.clientHeight;
         if (span > 0) scrollRatioRef.current = node.scrollTop / span;
+      }, []);
+
+      // A textarea cannot render <mark>. The highlight backdrop sits underneath
+      // it with identical type metrics and transparent glyphs, so the marks show
+      // through as background while the real text (and the caret) stay native.
+      // The one thing that must be measured, not styled, is the scrollbar: the
+      // textarea's gutter narrows its content box and would shift every wrap
+      // point away from the backdrop's.
+      const syncBackdrop = useCallback((area) => {
+        const backdrop = backdropRef.current;
+        if (area === null || backdrop === null) return;
+        const gutter = area.offsetWidth - area.clientWidth;
+        backdrop.style.paddingRight = (EDITOR_PAD_X + Math.max(0, gutter)) + 'px';
+        backdrop.scrollTop = area.scrollTop;
+        backdrop.scrollLeft = area.scrollLeft;
       }, []);
 
       // A shrinking hit list (file reloaded, query edited) must not strand the
@@ -718,20 +747,20 @@ window.__ModuleLoader__.load({
         }
       }, [viewing, findOpen, activeMatch, matches]);
 
-      // Editing: a textarea cannot render highlights, so select the hit. It must
-      // NEVER take focus — the pointer is in the find box, and focusing the
-      // textarea would yank the caret into the document mid-word (the "cursor
-      // jumps down while I type" bug). Scrolling is done by line arithmetic and
-      // only for an explicit step, so typing never moves the document.
+      // Editing: the textarea is layered over a highlight backdrop, so the hit
+      // is visible there too. This effect only keeps the CURSOR on the hit —
+      // and never scrolls while the caret is the user's own (stealing the
+      // document mid-keystroke is the bug this file already fixed twice).
       useEffect(() => {
         if (viewing || !findOpen) return;
         const area = areaRef.current;
         const hit = matchesRef.current[activeMatch];
         if (area === null || hit === undefined) return;
-        area.setSelectionRange(hit.start, hit.end);
-        if (!explicitStepRef.current) return;
+        const focused = typeof document !== 'undefined' && document.activeElement === area;
+        if (!focused) area.setSelectionRange(hit.start, hit.end);
+        if (focused && !explicitStepRef.current) return;
         explicitStepRef.current = false;
-        scrollToOffset(area, stateRef.current.text, hit.start);
+        scrollToOffset(area, stateRef.current.text, hit.start); syncBackdrop(area);
       }, [viewing, findOpen, activeMatch, query]);
 
       // Switching between the read view and the editor swaps a <pre> for a
@@ -761,13 +790,29 @@ window.__ModuleLoader__.load({
           if (area === null) return;
           if (hit !== undefined) {
             area.setSelectionRange(hit.start, hit.end);
-            scrollToOffset(area, stateRef.current.text, hit.start);
+            scrollToOffset(area, stateRef.current.text, hit.start); syncBackdrop(area);
           } else {
-            applyScrollRatio(area, scrollRatioRef.current);
+            applyScrollRatio(area, scrollRatioRef.current); syncBackdrop(area);
           }
         });
         return () => cancelAnimationFrame(frame);
       }, [viewing, phase, findOpen, activeMatch]);
+
+      // Re-align the highlight backdrop after any paint that could move text:
+      // new content, new query, or a resize that changes the wrap points.
+      useEffect(() => {
+        if (viewing) return undefined;
+        const align = () => syncBackdrop(areaRef.current);
+        align();
+        // Layout settles one frame later when a scrollbar first appears.
+        const frame = requestAnimationFrame(align);
+        if (typeof window === 'undefined') return () => cancelAnimationFrame(frame);
+        window.addEventListener('resize', align);
+        return () => {
+          cancelAnimationFrame(frame);
+          window.removeEventListener('resize', align);
+        };
+      }, [viewing, text, query, activeMatch, matches.length, syncBackdrop]);
 
       const stepMatch = useCallback((delta) => {
         explicitStepRef.current = true;
@@ -1075,12 +1120,15 @@ window.__ModuleLoader__.load({
           : null,
       ]);
 
-      // Highlighting needs real nodes, so the read-only body is composed from
-      // the match offsets. The active hit carries a ref so it can scroll itself
-      // into view.
-      const viewText = () => {
-        if (text.length === 0) return labels.viewDirty;
-        if (matches.length === 0) return text;
+      // Highlighting needs real nodes, so both surfaces are composed from the
+      // match offsets: the <pre> shows them directly, the editor renders them in
+      // a transparent-glyph backdrop underneath the textarea. Only the read view
+      // hands the active hit its ref (that is what scrollIntoView uses).
+      const highlightNodes = (withActiveMark) => {
+        // A one-character query can match thousands of times; wrapping every
+        // one of them costs more than it explains, so fall back to plain text
+        // (jumping still works — it uses the offsets, not the marks).
+        if (matches.length === 0 || matches.length > 1200) return text;
         const nodes = [];
         let cursor = 0;
         matches.forEach((hit, index) => {
@@ -1089,13 +1137,15 @@ window.__ModuleLoader__.load({
             key: 'hit-' + index,
             className: 'mdedit-hit',
             'data-active': index === activeMatch ? 'true' : undefined,
-            ref: index === activeMatch ? activeMarkRef : undefined,
+            ref: withActiveMark && index === activeMatch ? activeMarkRef : undefined,
           }, text.slice(hit.start, hit.end)));
           cursor = hit.end;
         });
         if (cursor < text.length) nodes.push(text.slice(cursor));
         return nodes;
       };
+
+      const viewText = () => (text.length === 0 ? labels.viewDirty : highlightNodes(true));
 
       // Non-blocking notice: the disk moved while a draft exists.
       const remoteBar = bar !== null || !remoteStale || !dirty ? null : h('div', {
@@ -1136,36 +1186,49 @@ window.__ModuleLoader__.load({
               // cost them their place in a long draft.
               onScroll: (event) => rememberScroll(event.currentTarget),
             }, viewText())
-            : h('textarea', {
-              ref: areaRef,
-              onScroll: (event) => rememberScroll(event.currentTarget),
-              className: 'mdedit-text',
-              // UNCONTROLLED on purpose. A controlled value lets a stale render
-              // (the dock re-renders whenever any session updates) write the
-              // previous text back into the DOM mid-keystroke, which shows up as
-              // the caret jumping and a backspace eating the wrong character.
-              // The DOM owns the text while editing; `syncFromState` below only
-              // writes when the change came from outside (load, view switch).
-              defaultValue: text,
-              spellCheck: false,
-              autoCapitalize: 'off',
-              autoCorrect: 'off',
-              wrap: 'soft',
-              onChange: (event) => {
-                setText(event.target.value);
-                if (status.kind === 'saved') setStatus({ kind: 'idle' });
-                // Typing again clears a stale save-error bar; conflicts stay
-                // until resolved because they concern the disk, not the draft.
-                if (bar !== null && bar.kind === 'error') setBar(null);
-              },
-              onCompositionStart: () => { composingRef.current = true; },
-              onCompositionEnd: (event) => {
-                composingRef.current = false;
-                setText(event.target.value);
-              },
-              onKeyDown: onAreaKeyDown,
-              'aria-label': labels.title,
-            });
+            : h('div', { className: 'mdedit-edit-wrap' }, [
+              // Transparent-glyph mirror: only the marks' backgrounds show.
+              h('div', {
+                key: 'backdrop',
+                ref: backdropRef,
+                className: 'mdedit-backdrop',
+                'aria-hidden': 'true',
+              }, highlightNodes(false)),
+              h('textarea', {
+                key: 'area',
+                ref: areaRef,
+                onScroll: (event) => {
+                  rememberScroll(event.currentTarget);
+                  syncBackdrop(event.currentTarget);
+                },
+                className: 'mdedit-text',
+                // UNCONTROLLED on purpose. A controlled value lets a stale render
+                // (the dock re-renders whenever any session updates) write the
+                // previous text back into the DOM mid-keystroke, which shows up as
+                // the caret jumping and a backspace eating the wrong character.
+                // The DOM owns the text while editing; the sync effect only writes
+                // when the change came from outside (load, view switch).
+                defaultValue: text,
+                spellCheck: false,
+                autoCapitalize: 'off',
+                autoCorrect: 'off',
+                wrap: 'soft',
+                onChange: (event) => {
+                  setText(event.target.value);
+                  if (status.kind === 'saved') setStatus({ kind: 'idle' });
+                  // Typing again clears a stale save-error bar; conflicts stay
+                  // until resolved because they concern the disk, not the draft.
+                  if (bar !== null && bar.kind === 'error') setBar(null);
+                },
+                onCompositionStart: () => { composingRef.current = true; },
+                onCompositionEnd: (event) => {
+                  composingRef.current = false;
+                  setText(event.target.value);
+                },
+                onKeyDown: onAreaKeyDown,
+                'aria-label': labels.title,
+              }),
+            ]);
 
       // Paste clipboard search onto the caret: openFind focuses and selects the
       // box, so Cmd/Ctrl+V works the way a browser find bar does.

@@ -393,6 +393,17 @@ test('client: the editor textarea is uncontrolled so a stale render cannot move 
   assert.match(source, /onCompositionStart/, 'IME composition must be tracked');
 });
 
+test('client: edit mode shows find highlights through a mirror layer', async () => {
+  // A textarea cannot render <mark>; the backdrop carries them with identical
+  // type metrics and transparent glyphs, and its scrollbar gutter is measured
+  // at runtime so the wrap points stay aligned.
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /className: 'mdedit-backdrop'/, 'the mirror layer must exist');
+  assert.match(source, /offsetWidth - area\.clientWidth/, 'the scrollbar gutter must be measured, not guessed');
+  assert.match(source, /highlightNodes\(false\)/, 'the mirror must reuse the hit nodes');
+  assert.match(source, /backdrop\.scrollTop = area\.scrollTop/, 'the mirror must follow the scroll');
+});
+
 test('client: switching view→edit keeps the reading position', async () => {
   // The read view is a <pre>, the editor a <textarea>; a fresh element starts at
   // scrollTop 0, so clicking 编辑 used to throw the reader to the top of the file.
