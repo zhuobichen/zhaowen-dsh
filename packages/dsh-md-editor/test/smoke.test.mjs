@@ -413,6 +413,43 @@ test('client: edit mode shows find highlights through a mirror layer', async () 
   assert.match(source, /backdrop\.scrollTop = area\.scrollTop/, 'the mirror must follow the scroll');
 });
 
+test('client: outline parses headings, ignores code fences, and gives real offsets', async () => {
+  const { exports } = await loadClient();
+  const text = [
+    '# 一级标题',
+    '',
+    '## 二级标题',
+    '正文',
+    '```',
+    '## 代码块里的伪标题',
+    '```',
+    '### 三级 A',
+    '## 二级 B',
+  ].join('\n');
+
+  const headings = exports.parseHeadings(text);
+  assert.deepEqual(headings.map(row => [row.level, row.title]), [
+    [1, '一级标题'],
+    [2, '二级标题'],
+    [3, '三级 A'],
+    [2, '二级 B'],
+  ]);
+  // Every offset must point at the start of its own line.
+  for (const heading of headings) {
+    assert.equal(text.slice(heading.offset, heading.offset + heading.title.length + heading.level + 1),
+      '#'.repeat(heading.level) + ' ' + heading.title);
+  }
+  assert.deepEqual(exports.parseHeadings('没有标题的正文'), []);
+});
+
+test('client: the outline panel jumps through the same parser it renders', async () => {
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /useMemo\(\(\) => parseHeadings\(text\)/, 'the panel must use the pinned parser');
+  assert.match(source, /const jumpToHeading = useCallback/, 'clicking an item must jump');
+  assert.match(source, /setFlashOffset\(heading\.offset\)/, 'the read view jumps to an exact anchor');
+  assert.match(source, /scrollToOffset\(area, stateRef\.current\.text, heading\.offset\)/, 'the editor moves the caret');
+});
+
 test('client: switching view→edit keeps the reading position', async () => {
   // The read view is a <pre>, the editor a <textarea>; a fresh element starts at
   // scrollTop 0, so clicking 编辑 used to throw the reader to the top of the file.

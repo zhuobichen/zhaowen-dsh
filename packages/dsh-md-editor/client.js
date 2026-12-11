@@ -58,6 +58,10 @@ window.__ModuleLoader__.load({
       'editor.findPrev': '上一个（Shift+Enter）',
       'editor.findNone': '没有匹配',
       'editor.findClose': '关闭查找',
+      'editor.toc': '目录',
+      'editor.tocTitle': '按标题跳转',
+      'editor.tocEmpty': '这篇文章没有标题',
+      'editor.tocClose': '关闭目录',
       'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
       'editor.followHint': '跟随磁盘中 · 开始输入即暂停同步',
       'editor.following': '跟随中',
@@ -126,6 +130,10 @@ window.__ModuleLoader__.load({
       'editor.findPrev': 'Previous (Shift+Enter)',
       'editor.findNone': 'No match',
       'editor.findClose': 'Close find',
+      'editor.toc': 'Outline',
+      'editor.tocTitle': 'Jump by heading',
+      'editor.tocEmpty': 'No headings in this document',
+      'editor.tocClose': 'Close outline',
       'editor.viewHint': 'Read-only · follows the file on disk every 2s',
       'editor.followHint': 'Following disk · typing pauses the sync',
       'editor.following': 'Following',
@@ -273,7 +281,32 @@ window.__ModuleLoader__.load({
 .mdedit-foot{display:flex;align-items:center;gap:10px;flex:none;height:30px;padding:0 12px;
   border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
   color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
+.mdedit-anchor{display:inline;width:0;height:0}
 .mdedit-foot-grow{flex:1}
+/* Outline drawer: floating over the body, so it never reflows the text. */
+.mdedit-toc{position:absolute;left:8px;top:44px;bottom:38px;width:230px;max-width:70%;z-index:20;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:10px;
+  border:0.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.14));
+  background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:0 10px 30px rgba(0,0,0,.14)}
+.mdedit-toc-head{display:flex;align-items:center;gap:6px;flex:none;height:30px;padding:0 6px 0 10px;
+  border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));font-size:11px;
+  color:var(--dsw-alias-label-secondary,#666)}
+.mdedit-toc-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mdedit-toc-list{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 0}
+.mdedit-toc-empty{flex:1;display:flex;align-items:center;justify-content:center;
+  color:var(--dsw-alias-label-tertiary,#999);font-size:12px;padding:10px;text-align:center}
+.mdedit-toc-item{display:block;width:100%;box-sizing:border-box;text-align:left;appearance:none;
+  border:0;background:transparent;color:var(--dsw-alias-label-primary,#222);cursor:pointer;
+  font-size:12px;line-height:1.5;padding:3px 8px 3px 10px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.mdedit-toc-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.mdedit-toc-item[data-level="1"]{font-weight:600}
+.mdedit-toc-item[data-level="2"]{padding-left:22px}
+.mdedit-toc-item[data-level="3"]{padding-left:34px;font-size:11.5px}
+.mdedit-toc-item[data-level="4"]{padding-left:46px;font-size:11.5px;color:var(--dsw-alias-label-secondary,#666)}
+.mdedit-toc-item[data-level="5"],
+.mdedit-toc-item[data-level="6"]{padding-left:58px;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#999)}
+.mdedit-foot-link[data-open="true"]{color:var(--dsw-alias-brand-primary,#4d6bfe)}
 .mdedit-build{flex:none;font-size:10px;opacity:.45;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 /* Find bar: one row under the header, styled like a browser's find box. */
 .mdedit-find{display:flex;align-items:center;gap:6px;flex:none;padding:6px 10px;
@@ -422,6 +455,10 @@ window.__ModuleLoader__.load({
         findPrev: tr(t, 'editor.findPrev', zh['editor.findPrev']),
         findNone: tr(t, 'editor.findNone', zh['editor.findNone']),
         findClose: tr(t, 'editor.findClose', zh['editor.findClose']),
+        toc: tr(t, 'editor.toc', zh['editor.toc']),
+        tocTitle: tr(t, 'editor.tocTitle', zh['editor.tocTitle']),
+        tocEmpty: tr(t, 'editor.tocEmpty', zh['editor.tocEmpty']),
+        tocClose: tr(t, 'editor.tocClose', zh['editor.tocClose']),
         viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
         followHint: tr(t, 'editor.followHint', zh['editor.followHint']),
         following: tr(t, 'editor.following', zh['editor.following']),
@@ -631,7 +668,7 @@ window.__ModuleLoader__.load({
     /** Horizontal padding shared by `.mdedit-text` and its highlight backdrop. */
     const EDITOR_PAD_X = 14;
     /** Stamped into the footer so a running build can be identified on sight. */
-    const BUILD_TAG = 'b13';
+    const BUILD_TAG = 'b14';
 
     /** Scroll a container so the line holding `offset` sits mid-view. */
     function scrollToOffset(node, text, offset) {
@@ -644,6 +681,28 @@ window.__ModuleLoader__.load({
       if (node === null) return;
       const span = node.scrollHeight - node.clientHeight;
       if (span > 0) node.scrollTop = ratio * span;
+    }
+
+    /**
+     * Extract the outline: ATX headings outside fenced code blocks.
+     * @param {string} text - the document.
+     * @returns {{level:number, title:string, offset:number}[]} headings in order.
+     */
+    function parseHeadings(text) {
+      const rows = [];
+      let offset = 0;
+      let inFence = false;
+      for (const line of String(text).split('\n')) {
+        const fence = /^\s*(?:```|~~~)/.test(line);
+        if (fence) {
+          inFence = !inFence;
+        } else if (!inFence) {
+          const match = /^(#{1,6})[ \t]+(.*\S)[ \t]*$/.exec(line);
+          if (match !== null) rows.push({ level: match[1].length, title: match[2], offset });
+        }
+        offset += line.length + 1;
+      }
+      return rows;
     }
 
     function EditorLayer({ file, getLabels, onClose, startInView }) {
@@ -660,6 +719,8 @@ window.__ModuleLoader__.load({
       const [bar, setBar] = useState(null); // {kind:'conflict'|'error', message}
       const [loadError, setLoadError] = useState('');
       const [findOpen, setFindOpen] = useState(false);
+      const [tocOpen, setTocOpen] = useState(false);
+      const [flashOffset, setFlashOffset] = useState(null);
       const [query, setQuery] = useState('');
       const [activeMatch, setActiveMatch] = useState(0);
       const [remoteStale, setRemoteStale] = useState(false);
@@ -705,11 +766,16 @@ window.__ModuleLoader__.load({
       const matchesRef = useRef(matches);
       matchesRef.current = matches;
 
+      // Auto-detected outline: the same parser the tests pin, so the panel and
+      // the jump offsets can never disagree.
+      const headings = useMemo(() => parseHeadings(text), [text]);
+
       // Scroll hand-off between the read view and the editor. Both elements are
       // scroll containers with different typography, so a fraction of the
       // scrollable range is the closest thing to "same place".
       const viewRef = useRef(null);
       const backdropRef = useRef(null);
+      const flashMarkRef = useRef(null);
       const scrollRatioRef = useRef(0);
       const rememberScroll = useCallback((node) => {
         if (node === null) return;
@@ -833,6 +899,37 @@ window.__ModuleLoader__.load({
           return next;
         });
       }, [matches.length]);
+
+      /**
+       * Jump to an outline heading. The read view scrolls to a temporary anchor
+       * (exact, because wrapping makes line arithmetic imprecise); the editor
+       * moves the caret there, which is what a text field can do honestly.
+       */
+      const jumpToHeading = useCallback((heading) => {
+        setTocOpen(false);
+        if (viewing) {
+          setFlashOffset(heading.offset);
+          return;
+        }
+        const area = areaRef.current;
+        if (area === null) return;
+        area.setSelectionRange(heading.offset, heading.offset);
+        scrollToOffset(area, stateRef.current.text, heading.offset);
+        syncBackdrop(area);
+      }, [viewing, syncBackdrop]);
+
+      // Scroll the anchor into place, then drop it so it cannot be re-targeted.
+      useEffect(() => {
+        if (!viewing || flashOffset === null) return undefined;
+        const frame = requestAnimationFrame(() => {
+          const node = flashMarkRef.current;
+          if (node !== null && typeof node.scrollIntoView === 'function') {
+            node.scrollIntoView({ block: 'start', behavior: 'auto' });
+          }
+          setFlashOffset(null);
+        });
+        return () => cancelAnimationFrame(frame);
+      }, [viewing, flashOffset, text]);
 
       const openFind = useCallback(() => {
         setFindOpen(true);
@@ -1038,6 +1135,12 @@ window.__ModuleLoader__.load({
           return;
         }
         if (event.key === 'Escape') {
+          if (tocOpen) {
+            event.preventDefault();
+            event.stopPropagation();
+            setTocOpen(false);
+            return;
+          }
           if (findOpen) {
             event.preventDefault();
             event.stopPropagation();
@@ -1052,7 +1155,7 @@ window.__ModuleLoader__.load({
           event.stopPropagation();
           requestClose();
         }
-      }, [save, requestClose, openFind, closeFind, findOpen]);
+      }, [save, requestClose, openFind, closeFind, findOpen, tocOpen]);
 
       // Tab inserts two spaces instead of leaving the editor. The textarea is
       // uncontrolled, so write the DOM first and mirror into state — otherwise
@@ -1149,10 +1252,12 @@ window.__ModuleLoader__.load({
         // A one-character query can match thousands of times; wrapping every
         // one of them costs more than it explains, so fall back to plain text
         // (jumping still works — it uses the offsets, not the marks).
-        if (matches.length === 0 || matches.length > 1200) return text;
+        const useHits = matches.length > 0 && matches.length <= 1200;
+        if (!useHits && flashOffset === null) return text;
         const nodes = [];
         let cursor = 0;
-        matches.forEach((hit, index) => {
+        const at = useHits ? matches : [];
+        for (const [index, hit] of at.entries()) {
           if (hit.start > cursor) nodes.push(text.slice(cursor, hit.start));
           nodes.push(h('mark', {
             key: 'hit-' + index,
@@ -1161,7 +1266,13 @@ window.__ModuleLoader__.load({
             ref: withActiveMark && index === activeMatch ? activeMarkRef : undefined,
           }, text.slice(hit.start, hit.end)));
           cursor = hit.end;
-        });
+        }
+        // Outline jump target: a zero-width anchor the browser can scroll to.
+        if (flashOffset !== null && flashOffset >= cursor && flashOffset <= text.length) {
+          if (flashOffset > cursor) nodes.push(text.slice(cursor, flashOffset));
+          nodes.push(h('span', { key: 'flash', ref: flashMarkRef, className: 'mdedit-anchor' }, '\u200b'));
+          cursor = flashOffset;
+        }
         if (cursor < text.length) nodes.push(text.slice(cursor));
         return nodes;
       };
@@ -1298,9 +1409,44 @@ window.__ModuleLoader__.load({
         }, '✕'),
       ]);
 
+      // Outline: headings detected from the text itself, so it stays correct
+      // while an agent rewrites the document underneath.
+      const tocPanel = !tocOpen ? null : h('div', {
+        className: 'mdedit-toc',
+        role: 'navigation',
+        'aria-label': labels.tocTitle,
+      }, [
+        h('div', { key: 'h', className: 'mdedit-toc-head' }, [
+          h('span', { key: 't', className: 'mdedit-toc-title' }, labels.tocTitle),
+          h('span', { key: 'g', className: 'mdedit-dock-grow' }),
+          h('button', {
+            key: 'x', type: 'button', className: 'mdedit-ib mdedit-ib-mini',
+            onClick: () => setTocOpen(false),
+            'aria-label': labels.tocClose, title: labels.tocClose,
+          }, '✕'),
+        ]),
+        headings.length === 0
+          ? h('div', { key: 'e', className: 'mdedit-toc-empty' }, labels.tocEmpty)
+          : h('div', { key: 'l', className: 'mdedit-toc-list' }, headings.map((heading, index) => h('button', {
+            key: 'toc-' + index,
+            type: 'button',
+            className: 'mdedit-toc-item',
+            'data-level': String(heading.level),
+            title: heading.title,
+            onClick: () => jumpToHeading(heading),
+          }, heading.title))),
+      ]);
+
       const foot = h('div', { className: 'mdedit-foot' }, [
         h('span', { key: 'c' }, lineCount + ' ' + labels.lines + ' · ' + text.length + ' ' + labels.chars),
         h('span', { key: 'g', className: 'mdedit-foot-grow' }),
+        phase === 'ready' && headings.length > 0
+          ? h('button', {
+            key: 'toc', type: 'button', className: 'mdedit-foot-link',
+            'data-open': tocOpen ? 'true' : undefined,
+            onClick: () => setTocOpen((open) => !open), title: labels.tocTitle,
+          }, '📑 ' + labels.toc + ' ' + headings.length)
+          : null,
         phase === 'ready'
           ? h('button', {
             key: 'f', type: 'button', className: 'mdedit-foot-link',
@@ -1316,7 +1462,7 @@ window.__ModuleLoader__.load({
         className: 'mdedit-layer',
         'data-mdedit-layer': true,
         onKeyDownCapture: onKeyDown,
-      }, [head, findBar, remoteBar, barNode, body, foot].filter(Boolean));
+      }, [head, findBar, tocPanel, remoteBar, barNode, body, foot].filter(Boolean));
     }
 
     // ------------------------------------------------------------------
@@ -1932,6 +2078,7 @@ window.__ModuleLoader__.load({
     // Test hooks: pure helpers pinned by the smoke tests.
     exports.parseFileAddress = parseFileAddress;
     exports.isEditablePath = isEditablePath;
+    exports.parseHeadings = parseHeadings;
     return module.exports;
   },
 });
