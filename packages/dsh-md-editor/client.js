@@ -214,7 +214,11 @@ window.__ModuleLoader__.load({
 .mdedit-ib{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:26px;padding:0 10px;
   appearance:none;border:0.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.14));border-radius:var(--dsw-radius-sm,6px);
   background:var(--dsw-alias-bg-layer-2,#f5f5f5);color:var(--dsw-alias-label-primary,#222);cursor:pointer;font-size:12px;white-space:nowrap}
-.mdedit-ib:hover:not(:disabled){background:var(--dsw-alias-bg-layer-3,#ececec)}
+/* Hover must not repaint a primary button: the plain-hover rule is MORE
+   specific than the primary background rule, so without the exclusion the
+   button keeps its white label while its blue background turns light grey —
+   i.e. the label vanishes exactly when the pointer arrives. */
+.mdedit-ib:hover:not(:disabled):not([data-primary="true"]){background:var(--dsw-alias-bg-layer-3,#ececec)}
 .mdedit-ib:disabled{opacity:.55;cursor:default}
 .mdedit-ib[data-primary="true"]{background:var(--dsw-alias-brand-primary,#4d6bfe);border-color:transparent;color:#fff}
 .mdedit-ib[data-primary="true"]:hover:not(:disabled){filter:brightness(1.08)}
