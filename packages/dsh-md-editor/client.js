@@ -59,6 +59,11 @@ window.__ModuleLoader__.load({
       'editor.findNone': '没有匹配',
       'editor.findClose': '关闭查找',
       'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
+      'editor.followHint': '跟随磁盘中 · 开始输入即暂停同步',
+      'editor.following': '跟随中',
+      'editor.remoteChanged': '磁盘上已有新版本，你的草稿还在',
+      'editor.loadDisk': '载入磁盘版本',
+      'editor.keepMine': '保留我的草稿',
       'editor.viewDirty': '只读 · 点「编辑」修改',
       'editor.save': '保存',
       'editor.saving': '保存中…',
@@ -122,6 +127,11 @@ window.__ModuleLoader__.load({
       'editor.findNone': 'No match',
       'editor.findClose': 'Close find',
       'editor.viewHint': 'Read-only · follows the file on disk every 2s',
+      'editor.followHint': 'Following disk · typing pauses the sync',
+      'editor.following': 'Following',
+      'editor.remoteChanged': 'A newer version landed on disk; your draft is intact',
+      'editor.loadDisk': 'Load disk version',
+      'editor.keepMine': 'Keep my draft',
       'editor.viewDirty': 'Read-only · press Edit to change',
       'editor.save': 'Save',
       'editor.saving': 'Saving…',
@@ -223,6 +233,7 @@ window.__ModuleLoader__.load({
 .mdedit-status{font-size:11px;color:var(--dsw-alias-label-secondary,#666);white-space:nowrap}
 .mdedit-status[data-kind="error"]{color:var(--dsw-alias-danger,#d4380d)}
 .mdedit-status[data-kind="saved"]{color:var(--dsw-alias-success,#389e0d)}
+.mdedit-status[data-kind="following"]{color:var(--dsw-alias-brand-primary,#4d6bfe)}
 .mdedit-ib{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:26px;padding:0 10px;
   appearance:none;border:0.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.14));border-radius:var(--dsw-radius-sm,6px);
   background:var(--dsw-alias-bg-layer-2,#f5f5f5);color:var(--dsw-alias-label-primary,#222);cursor:pointer;font-size:12px;white-space:nowrap}
@@ -238,6 +249,7 @@ window.__ModuleLoader__.load({
   background:var(--dsw-alias-bg-layer-2,#f7f7f7);border-bottom:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
 .mdedit-bar[data-kind="conflict"]{background:var(--dsw-alias-warning-bg,#fff7e6);color:var(--dsw-alias-label-primary,#222)}
 .mdedit-bar[data-kind="error"]{background:var(--dsw-alias-danger-bg,#fff1f0);color:var(--dsw-alias-danger,#d4380d)}
+.mdedit-bar[data-kind="info"]{background:var(--dsw-alias-info-bg,#eef3ff);color:var(--dsw-alias-label-primary,#222)}
 .mdedit-bar-grow{flex:1;min-width:0}
 .mdedit-text{flex:1 1 auto;min-height:0;width:100%;box-sizing:border-box;resize:none;border:0;outline:none;
   padding:12px 14px;background:transparent;color:var(--dsw-alias-label-primary,#222);
@@ -399,6 +411,11 @@ window.__ModuleLoader__.load({
         findNone: tr(t, 'editor.findNone', zh['editor.findNone']),
         findClose: tr(t, 'editor.findClose', zh['editor.findClose']),
         viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
+        followHint: tr(t, 'editor.followHint', zh['editor.followHint']),
+        following: tr(t, 'editor.following', zh['editor.following']),
+        remoteChanged: tr(t, 'editor.remoteChanged', zh['editor.remoteChanged']),
+        loadDisk: tr(t, 'editor.loadDisk', zh['editor.loadDisk']),
+        keepMine: tr(t, 'editor.keepMine', zh['editor.keepMine']),
         viewDirty: tr(t, 'editor.viewDirty', zh['editor.viewDirty']),
         save: tr(t, 'editor.save', zh['editor.save']),
         saving: tr(t, 'editor.saving', zh['editor.saving']),
@@ -612,6 +629,7 @@ window.__ModuleLoader__.load({
       const [findOpen, setFindOpen] = useState(false);
       const [query, setQuery] = useState('');
       const [activeMatch, setActiveMatch] = useState(0);
+      const [remoteStale, setRemoteStale] = useState(false);
       const areaRef = useRef(null);
       const findInputRef = useRef(null);
       const activeMarkRef = useRef(null);
@@ -625,9 +643,11 @@ window.__ModuleLoader__.load({
       const labelsRef = useRef(labels);
       labelsRef.current = labels;
       const stateRef = useRef({});
-      stateRef.current = { text, savedText, phase, status };
+      stateRef.current = { text, savedText, phase, status, baseVersion };
 
       const dirty = phase === 'ready' && text !== savedText;
+      /** Live-following: the buffer is clean, so disk changes may land. */
+      const following = phase === 'ready' && !dirty && status.kind !== 'saving';
 
       // Find matches are plain offsets into the current text, recomputed when
       // either changes — so the 2s refresh keeps the hit list honest.
@@ -739,19 +759,31 @@ window.__ModuleLoader__.load({
         area.setSelectionRange(Math.min(start, max), Math.min(end, max));
       }, [text, viewing]);
 
-      // While only viewing, follow the file on disk: other agents rewrite it, and
-      // a stale view is worse than no view. Editing turns this off so a draft is
-      // never overwritten under the cursor.
+      // Follow the file on disk whenever the buffer is CLEAN — in both modes.
+      // The point is high-speed human/AI collaboration: an agent's rewrite shows
+      // up while you are reading, and also while you are parked in the editor
+      // with nothing typed yet. The moment you have unsaved changes the poll
+      // stops, so a draft is never overwritten under the cursor.
       useEffect(() => {
-        if (!viewing || phase !== 'ready') return undefined;
+        if (phase !== 'ready' || dirty || status.kind === 'saving') return undefined;
         let cancelled = false;
         const url = API_LOAD + '?sessionId=' + encodeURIComponent(file.sessionId)
           + '&path=' + encodeURIComponent(file.path);
         const tick = async () => {
+          // Snapshot before the request: if anything changed meanwhile (a
+          // keystroke, a save), the answer is stale and gets dropped.
+          const before = stateRef.current;
+          if (before.text !== before.savedText) return;
+          const area = areaRef.current;
+          const domValue = area === null ? null : area.value;
           try {
             const res = await fetch(url, { cache: 'no-store' });
             const data = await res.json().catch(() => ({}));
             if (cancelled || !mountedRef.current || !data || data.ok !== true) return;
+            const now = stateRef.current;
+            if (now.text !== now.savedText) return;
+            if (area !== null && domValue !== null && area.value !== domValue) return;
+            if (composingRef.current) return;
             setText(current => (current === data.text ? current : data.text));
             setSavedText(current => (current === data.text ? current : data.text));
             setBaseVersion(data.version);
@@ -759,7 +791,32 @@ window.__ModuleLoader__.load({
         };
         const timer = setInterval(tick, 2000);
         return () => { cancelled = true; clearInterval(timer); };
-      }, [viewing, phase, file.sessionId, file.path]);
+      }, [phase, dirty, status.kind, file.sessionId, file.path]);
+
+      // While a draft exists the follow-poll is off, but the author still needs
+      // to know the file moved underneath. Watch quietly and offer the pull;
+      // never touch the draft automatically.
+      useEffect(() => {
+        if (phase !== 'ready' || !dirty) {
+          if (remoteStale) setRemoteStale(false);
+          return undefined;
+        }
+        let cancelled = false;
+        const url = API_LOAD + '?sessionId=' + encodeURIComponent(file.sessionId)
+          + '&path=' + encodeURIComponent(file.path);
+        const tick = async () => {
+          if (composingRef.current) return;
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            const data = await res.json().catch(() => ({}));
+            if (cancelled || !mountedRef.current || !data || data.ok !== true) return;
+            const now = stateRef.current;
+            if (data.version !== now.baseVersion && data.text !== now.text) setRemoteStale(true);
+          } catch { /* transient: keep the draft and try again next tick */ }
+        };
+        const timer = setInterval(tick, 3000);
+        return () => { cancelled = true; clearInterval(timer); };
+      }, [phase, dirty, remoteStale, file.sessionId, file.path]);
 
       const save = useCallback(async (force) => {
         const s = stateRef.current;
@@ -787,6 +844,9 @@ window.__ModuleLoader__.load({
             setBaseVersion(data.version);
             setBar(null);
             setStatus({ kind: 'saved' });
+            // Clean again, so hand the surface back to the live read view: the
+            // buffer is no longer "being edited", and following resumes.
+            setViewing(true);
             return true;
           }
           if (data && data.code === 'conflict') {
@@ -873,7 +933,11 @@ window.__ModuleLoader__.load({
           ? h('span', { className: 'mdedit-status', 'data-kind': 'saved' }, labels.saved)
           : dirty
             ? h('span', { className: 'mdedit-status', 'data-kind': 'dirty' }, labels.dirty)
-            : null;
+            : following
+              // Parked in the editor with nothing typed: the file is still being
+              // followed, which is the normal state in a fast AI loop.
+              ? h('span', { className: 'mdedit-status', 'data-kind': 'following' }, labels.following)
+              : null;
 
       const head = h('div', { className: 'mdedit-head' }, viewing
         ? [
@@ -955,6 +1019,26 @@ window.__ModuleLoader__.load({
         if (cursor < text.length) nodes.push(text.slice(cursor));
         return nodes;
       };
+
+      // Non-blocking notice: the disk moved while a draft exists.
+      const remoteBar = bar !== null || !remoteStale || !dirty ? null : h('div', {
+        className: 'mdedit-bar', 'data-kind': 'info',
+      }, [
+        h('span', { key: 'm', className: 'mdedit-bar-grow' }, labels.remoteChanged),
+        h('button', {
+          key: 'load', type: 'button', className: 'mdedit-ib',
+          onClick: () => {
+            const s = stateRef.current;
+            if (s.text !== s.savedText && typeof window !== 'undefined'
+              && !window.confirm(labelsRef.current.confirmDiscard)) return;
+            void load();
+          },
+        }, labels.loadDisk),
+        h('button', {
+          key: 'keep', type: 'button', className: 'mdedit-ib',
+          onClick: () => setRemoteStale(false),
+        }, labels.keepMine),
+      ]);
 
       const body = phase === 'loading'
         ? h('div', { className: 'mdedit-center' }, labels.loading)
@@ -1057,14 +1141,14 @@ window.__ModuleLoader__.load({
             onClick: openFind, title: 'Ctrl+F',
           }, '🔍 ' + labels.find)
           : null,
-        h('span', { key: 'h' }, viewing ? labels.viewHint : labels.hint),
+        h('span', { key: 'h' }, viewing ? labels.viewHint : following ? labels.followHint : labels.hint),
       ].filter(Boolean));
 
       return h('div', {
         className: 'mdedit-layer',
         'data-mdedit-layer': true,
         onKeyDownCapture: onKeyDown,
-      }, [head, findBar, barNode, body, foot].filter(Boolean));
+      }, [head, findBar, remoteBar, barNode, body, foot].filter(Boolean));
     }
 
     // ------------------------------------------------------------------

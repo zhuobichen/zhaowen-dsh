@@ -378,7 +378,8 @@ test('client: the dock opens files read-only, editing is an explicit step', asyn
   assert.match(source, /startInView === true/, 'the editor must honour startInView');
   assert.match(source, /className: 'mdedit-view'/, 'the read-only body must exist');
   assert.match(source, /setInterval\(tick, 2000\)/, 'the view must follow the file on disk');
-  assert.match(source, /if \(!viewing \|\| phase !== 'ready'\) return undefined/, 'polling stops while editing');
+  assert.match(source, /if \(phase !== 'ready' \|\| dirty \|\| status\.kind === 'saving'\) return undefined/,
+    'following must stop exactly when the buffer goes dirty');
 });
 
 test('client: the editor textarea is uncontrolled so a stale render cannot move the caret', async () => {
