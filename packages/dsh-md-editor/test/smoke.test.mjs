@@ -452,6 +452,33 @@ test('client: edit mode shows find highlights through a mirror layer', async () 
   assert.match(source, /backdrop\.scrollTop = area\.scrollTop/, 'the mirror must follow the scroll');
 });
 
+test('client: rendering a paragraph must not throw (the crash that blanked the panel)', async () => {
+  const { exports } = await loadClient();
+  const h = (type, props, ...children) => ({ type, props, children: children.flat(Infinity) });
+  const text = '# 标题\n正文第一行\n正文第二行\n\n第二段\n';
+
+  const nodes = exports.buildRenderedBlocks(text, { h, matches: [], activeMatch: 0, flashOffset: null });
+  assert.deepEqual(nodes.map(node => node.type), ['h1', 'p', 'p']);
+  // Paragraph parts must carry their own text: a missing one throws in the
+  // renderer and takes the whole editor panel down with it.
+  assert.deepEqual(nodes[1].children, ['正文第一行', '\n', '正文第二行']);
+  assert.deepEqual(nodes[2].children, ['第二段']);
+});
+
+test('client: rendered output keeps source offsets so find still lands', async () => {
+  const { exports } = await loadClient();
+  const h = (type, props, ...children) => ({ type, props, children: children.flat(Infinity) });
+  const text = '前文 **粗体** 后文';
+  const hit = { start: text.indexOf('粗体'), end: text.indexOf('粗体') + 2 };
+  const nodes = exports.buildRenderedBlocks(text, {
+    h, matches: [hit], activeMatch: 0, flashOffset: null,
+  });
+  const paragraph = nodes[0];
+  const strong = paragraph.children.find(child => child?.type === 'strong');
+  const mark = strong.children.find(child => child?.type === 'mark');
+  assert.equal(mark.children.join(''), '粗体');
+});
+
 test('client: markdown blocks are parsed with offsets that point into the source', async () => {
   const { exports } = await loadClient();
   const text = [

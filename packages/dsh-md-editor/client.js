@@ -798,7 +798,7 @@ window.__ModuleLoader__.load({
           && !RE_QUOTE.test(lines[index].line)
           && !RE_LIST.test(lines[index].line)
           && !RE_HR.test(lines[index].line)) {
-          parts.push(lines[index]);
+          parts.push({ text: lines[index].line, offset: lines[index].offset });
           index += 1;
         }
         blocks.push({ kind: 'paragraph', parts });
@@ -809,12 +809,107 @@ window.__ModuleLoader__.load({
     /** One inline formatting pattern, in priority order (bold before italic). */
     const RE_INLINE = /(\*\*|__)([^\n]+?)\1|(\*|_)([^\n]+?)\3|`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
 
+    /**
+     * Render a document as prose nodes.
+     *
+     * Every emitted text run carries its offset in the SOURCE, so find hits and
+     * the outline anchor land on the right characters even though the syntax
+     * marks themselves are gone.
+     *
+     * @param {string} text - the document.
+     * @param {object} options - { h, matches, activeMatch, flashOffset, activeRef, flashRef }.
+     * @returns {object[]} React nodes for the reading view.
+     */
+    function buildRenderedBlocks(text, options) {
+      const { h, matches = [], activeMatch = 0, flashOffset = null } = options;
+      const useHits = matches.length > 0 && matches.length <= 1200;
+
+      const emitText = (raw, start) => {
+        const end = start + raw.length;
+        const parts = [];
+        let cursor = start;
+        for (const [index, hit] of (useHits ? matches : []).entries()) {
+          if (hit.end <= start || hit.start >= end) continue;
+          const from = Math.max(hit.start, start);
+          const to = Math.min(hit.end, end);
+          if (from > cursor) parts.push(raw.slice(cursor - start, from - start));
+          parts.push(h('mark', {
+            key: 'hit-' + from,
+            className: 'mdedit-hit',
+            'data-active': index === activeMatch ? 'true' : undefined,
+            ref: index === activeMatch ? options.activeRef : undefined,
+          }, raw.slice(from - start, to - start)));
+          cursor = to;
+        }
+        if (flashOffset !== null && flashOffset >= start && flashOffset <= end) {
+          if (flashOffset > cursor) parts.push(raw.slice(cursor - start, flashOffset - start));
+          parts.push(h('span', { key: 'flash', ref: options.flashRef, className: 'mdedit-anchor' }, '\u200b'));
+          cursor = flashOffset;
+        }
+        if (cursor < end) parts.push(raw.slice(cursor - start));
+        return parts;
+      };
+
+      const inlineNodes = (raw, baseOffset) => {
+        const out = [];
+        let cursor = 0;
+        RE_INLINE.lastIndex = 0;
+        let match;
+        while ((match = RE_INLINE.exec(raw)) !== null) {
+          if (match.index > cursor) {
+            out.push(...emitText(raw.slice(cursor, match.index), baseOffset + cursor));
+          }
+          const at = baseOffset + match.index;
+          if (match[2] !== undefined) {
+            out.push(h('strong', { key: 'b·' + at }, emitText(match[2], at + match[1].length)));
+          } else if (match[4] !== undefined) {
+            out.push(h('em', { key: 'i·' + at }, emitText(match[4], at + match[3].length)));
+          } else if (match[5] !== undefined) {
+            out.push(h('code', { key: 'c·' + at, className: 'mdedit-prose-code' }, emitText(match[5], at + 1)));
+          } else if (match[6] !== undefined) {
+            out.push(h('a', {
+              key: 'a·' + at, href: match[7], target: '_blank', rel: 'noreferrer',
+            }, emitText(match[6], at + 1)));
+          }
+          cursor = match.index + match[0].length;
+        }
+        if (cursor < raw.length) out.push(...emitText(raw.slice(cursor), baseOffset + cursor));
+        return out;
+      };
+
+      return parseMarkdownBlocks(text).map((block, index) => {
+        const key = block.kind + '·' + index;
+        if (block.kind === 'code') {
+          return h('pre', { key, className: 'mdedit-prose-pre' }, h('code', null, block.text));
+        }
+        if (block.kind === 'hr') return h('hr', { key, className: 'mdedit-prose-hr' });
+        if (block.kind === 'heading') {
+          return h('h' + block.level, { key, className: 'mdedit-prose-h' },
+            inlineNodes(block.text, block.offset));
+        }
+        if (block.kind === 'quote') {
+          return h('blockquote', { key, className: 'mdedit-prose-quote' },
+            block.items.map((item, at) => h('p', { key: 'p' + at }, inlineNodes(item.text, item.offset))));
+        }
+        if (block.kind === 'list') {
+          const ordered = block.items[0]?.marker === 'ol';
+          return h(ordered ? 'ol' : 'ul', { key, className: 'mdedit-prose-list' },
+            block.items.map((item, at) => h('li', { key: 'li' + at }, inlineNodes(item.text, item.offset))));
+        }
+        return h('p', { key, className: 'mdedit-prose-p' },
+          block.parts.flatMap((part, at) => [
+            ...(at === 0 ? [] : ['\n']),
+            ...inlineNodes(part.text, part.offset),
+          ]));
+      });
+    }
+
     /** Line height of `.mdedit-text` (13px font at 1.7). */
     const EDITOR_LINE_HEIGHT = 22;
     /** Horizontal padding shared by `.mdedit-text` and its highlight backdrop. */
     const EDITOR_PAD_X = 14;
     /** Stamped into the footer so a running build can be identified on sight. */
-    const BUILD_TAG = 'b15';
+    const BUILD_TAG = 'b16';
 
     /** Scroll a container so the line holding `offset` sits mid-view. */
     function scrollToOffset(node, text, offset) {
@@ -1435,99 +1530,26 @@ window.__ModuleLoader__.load({
 
       const viewText = () => (text.length === 0 ? labels.viewDirty : highlightNodes(true));
 
-      /**
-       * Emit one raw text run as nodes, cutting it at the find hits that fall
-       * inside it. Because every run carries its original offset, highlighting
-       * survives markdown rendering: the syntax characters are dropped, but the
-       * positions are not guessed.
-       */
-      const emitText = (raw, start) => {
-        const end = start + raw.length;
-        const parts = [];
-        let cursor = start;
-        const useHits = matches.length > 0 && matches.length <= 1200;
-        for (const [index, hit] of (useHits ? matches : []).entries()) {
-          if (hit.end <= start || hit.start >= end) continue;
-          const from = Math.max(hit.start, start);
-          const to = Math.min(hit.end, end);
-          if (from > cursor) parts.push(raw.slice(cursor - start, from - start));
-          parts.push(h('mark', {
-            key: 'hit-' + from,
-            className: 'mdedit-hit',
-            'data-active': index === activeMatch ? 'true' : undefined,
-            ref: index === activeMatch ? activeMarkRef : undefined,
-          }, raw.slice(from - start, to - start)));
-          cursor = to;
-        }
-        if (flashOffset !== null && flashOffset >= start && flashOffset <= end) {
-          if (flashOffset > cursor) parts.push(raw.slice(cursor - start, flashOffset - start));
-          parts.push(h('span', { key: 'flash', ref: flashMarkRef, className: 'mdedit-anchor' }, '\u200b'));
-          cursor = flashOffset;
-        }
-        if (cursor < end) parts.push(raw.slice(cursor - start));
-        return parts;
-      };
-
-      /** Inline formatting inside one run of text. */
-      const inlineNodes = (raw, baseOffset) => {
-        const out = [];
-        let cursor = 0;
-        RE_INLINE.lastIndex = 0;
-        let match;
-        while ((match = RE_INLINE.exec(raw)) !== null) {
-          if (match.index > cursor) {
-            out.push(...emitText(raw.slice(cursor, match.index), baseOffset + cursor));
-          }
-          const at = baseOffset + match.index;
-          if (match[2] !== undefined) {
-            out.push(h('strong', { key: 'b·' + at }, emitText(match[2], at + match[1].length)));
-          } else if (match[4] !== undefined) {
-            out.push(h('em', { key: 'i·' + at }, emitText(match[4], at + match[3].length)));
-          } else if (match[5] !== undefined) {
-            out.push(h('code', { key: 'c·' + at, className: 'mdedit-prose-code' }, emitText(match[5], at + 1)));
-          } else if (match[6] !== undefined) {
-            out.push(h('a', {
-              key: 'a·' + at, href: match[7], target: '_blank', rel: 'noreferrer',
-            }, emitText(match[6], at + 1)));
-          }
-          cursor = match.index + match[0].length;
-        }
-        if (cursor < raw.length) out.push(...emitText(raw.slice(cursor), baseOffset + cursor));
-        return out;
-      };
-
       // Rendered reading view. Recomputed with the text, so an agent's rewrite
-      // shows up formatted on the next poll.
+      // shows up formatted on the next poll. A parser failure must never blank
+      // the panel: fall back to the source view instead.
       const renderedBody = useMemo(() => {
         if (!rendered) return null;
-        return parseMarkdownBlocks(text).map((block, index) => {
-          const key = block.kind + '·' + index;
-          if (block.kind === 'code') {
-            return h('pre', { key, className: 'mdedit-prose-pre' }, h('code', null, block.text));
-          }
-          if (block.kind === 'hr') return h('hr', { key, className: 'mdedit-prose-hr' });
-          if (block.kind === 'heading') {
-            return h('h' + block.level, { key, className: 'mdedit-prose-h' },
-              inlineNodes(block.text, block.offset));
-          }
-          if (block.kind === 'quote') {
-            return h('blockquote', { key, className: 'mdedit-prose-quote' },
-              block.items.map((item, at) => h('p', { key: 'p' + at }, inlineNodes(item.text, item.offset))));
-          }
-          if (block.kind === 'list') {
-            const ordered = block.items[0]?.marker === 'ol';
-            return h(ordered ? 'ol' : 'ul', { key, className: 'mdedit-prose-list' },
-              block.items.map((item, at) => h('li', { key: 'li' + at }, inlineNodes(item.text, item.offset))));
-          }
-          // Paragraph: consecutive lines keep their own offsets, so a hit that
-          // spans a line break still lands on the right node.
-          return h('p', { key, className: 'mdedit-prose-p' },
-            block.parts.flatMap((part, at) => [
-              ...(at === 0 ? [] : ['\n']),
-              ...inlineNodes(part.text, part.offset),
-            ]));
-        });
+        try {
+          return buildRenderedBlocks(text, {
+            h,
+            matches,
+            activeMatch,
+            flashOffset,
+            activeRef: activeMarkRef,
+            flashRef: flashMarkRef,
+          });
+        } catch (error) {
+          console.error('[md-editor] markdown render failed, showing source:', error);
+          return null;
+        }
       }, [rendered, text, matches, activeMatch, flashOffset]);
+      const showRendered = rendered && text.length > 0 && renderedBody !== null;
 
       // Non-blocking notice: the disk moved while a draft exists.
       const remoteBar = bar !== null || !remoteStale || !dirty ? null : h('div', {
@@ -1557,7 +1579,7 @@ window.__ModuleLoader__.load({
             h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void load(); } }, labels.retry),
           ])
           : viewing
-            ? (rendered && text.length > 0
+            ? (showRendered
               ? h('div', {
                 ref: viewRef,
                 className: 'mdedit-prose',
@@ -2341,6 +2363,7 @@ window.__ModuleLoader__.load({
     exports.isEditablePath = isEditablePath;
     exports.parseHeadings = parseHeadings;
     exports.parseMarkdownBlocks = parseMarkdownBlocks;
+    exports.buildRenderedBlocks = buildRenderedBlocks;
     return module.exports;
   },
 });
