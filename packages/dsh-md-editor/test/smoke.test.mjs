@@ -48,7 +48,7 @@ function makeHostCtx(files, { rejection, noFence, policy, dirs = {} } = {}) {
       if (name === 'agents') return { get: () => ({ session: { header: { cwd: 'D:\\work' } } }) };
       if (name === 'sandboxPolicy') return {
         workspaceRoot: 'D:\\work',
-        resolve: () => policy ?? { mode: 'workspace-write', workspaceRoot: 'D:\\work' },
+        resolve: () => policy ?? { mode: 'danger-full-access', workspaceRoot: 'D:\\work' },
       };
       return undefined;
     },
@@ -161,7 +161,7 @@ test('host: save preserves CRLF + BOM, passes session policy, emits fs/observed'
   assert.equal(writes.length, 1);
   assert.equal(writes[0].content, '\uFEFFone\r\ntwo\r\nthree');
   assert.deepEqual(writes[0].intent, { kind: 'replaceIfVersion', version: 'v1' });
-  assert.equal(writes[0].policy.mode, 'workspace-write');
+  assert.equal(writes[0].policy.mode, 'danger-full-access');
   assert.equal(observed.length, 1);
   assert.equal(observed[0][1].kind, 'present');
 });
@@ -297,9 +297,48 @@ test('host: list route returns subdirectories plus editable files only', async (
   assert.equal(data.entries[2].type, 'file');
 });
 
-test('host: read-only sandbox denial surfaces as an error, not a write', async () => {
+test('host: a workspace-write policy that contains the file is used as-is', async () => {
   const { apply } = await loadHost();
-  const { ctx, routes, writes } = makeHostCtx({ 'a.md': { text: 'x', version: 'v1' } });
+  const inside = 'D:\\work\\a.md';
+  const { ctx, routes, writes } = makeHostCtx({ [inside]: { text: 'x', version: 'v1' } }, {
+    policy: { mode: 'workspace-write', workspaceRoot: 'D:\\work' },
+  });
+  apply(ctx);
+  const res = fakeRes();
+  await routes.get('/dsh-md-editor/api/save').handler(fakeReq({
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', path: inside, content: 'y', baseVersion: 'v1' }),
+  }), res);
+  const data = res.json();
+  assert.equal(data.ok, true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].policy.mode, 'workspace-write');
+  assert.equal(data.wroteVia, undefined, 'no escalation is reported when the named session fits');
+});
+
+test('host: a read-only boundary refuses the save before touching the file', async () => {
+  const { apply } = await loadHost();
+  const { ctx, routes, writes } = makeHostCtx({ 'a.md': { text: 'x', version: 'v1' } }, {
+    policy: { mode: 'workspace-write', workspaceRoot: 'D:\\work' },
+  });
+  apply(ctx);
+  const res = fakeRes();
+  await routes.get('/dsh-md-editor/api/save').handler(fakeReq({
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', path: 'a.md', content: 'y', baseVersion: 'v1' }),
+  }), res);
+  const data = res.json();
+  assert.equal(data.ok, false);
+  assert.equal(data.code, 'sandbox-denied');
+  assert.match(data.error, /workspace-write/);
+  assert.equal(writes.length, 0);
+});
+
+test('host: a sandbox refusal from the fs layer still surfaces, not swallowed', async () => {
+  const { apply } = await loadHost();
+  const { ctx, routes, writes } = makeHostCtx({ 'a.md': { text: 'x', version: 'v1' } }, {
+    policy: { mode: 'danger-full-access', workspaceRoot: '' },
+  });
   ctx.fs.writeText = async () => { const e = new Error('denied'); e.code = 'FS_SANDBOX_DENIED'; throw e; };
   apply(ctx);
   const res = fakeRes();

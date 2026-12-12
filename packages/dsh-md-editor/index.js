@@ -138,6 +138,82 @@ export function apply(ctx) {
     return { cwd, policy };
   }
 
+  /** Path identity for containment checks: separators and case are noise. */
+  function normalizeForCompare(path) {
+    return String(path).replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+  }
+
+  /** Is `target` inside `root` (or equal to it)? */
+  function isInside(target, root) {
+    const t = normalizeForCompare(target);
+    const r = normalizeForCompare(root);
+    return t === r || t.startsWith(r + '/');
+  }
+
+  /**
+   * Would this policy actually let the write through? Mirrors the three modes
+   * rather than probing the filesystem, so a doomed save can be diagnosed
+   * before the body is sent.
+   */
+  function policyAllowsWrite(policy, targetPath) {
+    const mode = policy?.mode;
+    if (mode === 'danger-full-access') return true;
+    if (mode !== 'workspace-write') return false;
+    const roots = [policy.workspaceRoot, ...(policy.additionalWritableRoots ?? [])]
+      .filter(root => typeof root === 'string');
+    return roots.some(root => isInside(targetPath, root));
+  }
+
+  /** Live sessions that could supply a policy, as { id, cwd }. */
+  function liveSessions() {
+    let rows = [];
+    try { rows = ctx.get('sessions')?.list?.() ?? []; } catch { return []; }
+    return rows
+      .map(row => ({ id: row?.id, cwd: row?.header?.cwd }))
+      .filter(row => typeof row.id === 'string');
+  }
+
+  /**
+   * Pick the policy that will actually be allowed to write this file.
+   *
+   * The dock edits files from ANY session, so the calling session's own sandbox
+   * is often the wrong boundary: a `workspace-write` session cannot save into
+   * another project. Prefer, in order: the named session (when it may write
+   * there), a session whose workspace CONTAINS the file, then any other live
+   * session that may. `escalated` says a different session's policy was used,
+   * which the route reports back instead of failing with a raw sandbox error.
+   *
+   * @param {string} sessionId - the session the client asked to write as.
+   * @param {string} targetPath - resolved absolute target.
+   * @returns {Promise<{policy:object, cwd:string, via:string, escalated:boolean, denied:boolean}>}
+   */
+  async function writeContextFor(sessionId, targetPath) {
+    const primary = await workspaceContextOf(sessionId);
+    if (policyAllowsWrite(primary.policy, targetPath)) {
+      return { ...primary, via: sessionId, escalated: false, denied: false };
+    }
+    const others = liveSessions().filter(row => row.id !== sessionId);
+    // A session rooted at or above the file is the natural owner of the policy.
+    const covering = others
+      .filter(row => typeof row.cwd === 'string' && isInside(targetPath, row.cwd))
+      .sort((left, right) => right.cwd.length - left.cwd.length);
+    for (const row of [...covering, ...others]) {
+      const candidate = await workspaceContextOf(row.id);
+      if (policyAllowsWrite(candidate.policy, targetPath)) {
+        return { ...candidate, via: row.id, escalated: true, denied: false };
+      }
+    }
+    return { ...primary, via: sessionId, escalated: false, denied: true };
+  }
+
+  /** Human-readable reason a write was refused, naming the boundary. */
+  function sandboxDeniedMessage(policy, targetPath) {
+    const mode = policy?.mode ?? 'unknown';
+    const root = policy?.workspaceRoot ?? '(unknown)';
+    return `目标文件不在任何可写范围内：${targetPath}。当前沙箱模式 ${mode}，可写工作区 ${root}。`
+      + '把该文件的会话切到「完全访问」，或在工作区里打开一个会话后再保存。';
+  }
+
   /**
    * The admission gate every authenticated Host route asks `connection` for.
    * Fails closed on a Host without the fence rather than serving an
@@ -261,7 +337,22 @@ export function apply(ctx) {
       try {
         const located = await locateEditable(sessionId, path);
         if (located.failure) { sendJson(res, located.failure.status, { ok: false, ...located.failure }); return; }
-        const { target, info, policy } = located;
+        const { target, info } = located;
+        // `fs.resolve` hands back the backend's target handle, not necessarily a
+        // string; policy containment needs the plain absolute path.
+        const targetPath = ctx.fs.processPath(target);
+        // The dock writes files from any session, so pick the policy that can
+        // actually reach this path instead of failing with a raw sandbox error.
+        const writeCtx = await writeContextFor(sessionId, targetPath);
+        if (writeCtx.denied) {
+          sendJson(res, 200, {
+            ok: false,
+            code: 'sandbox-denied',
+            error: sandboxDeniedMessage(writeCtx.policy, targetPath),
+          });
+          return;
+        }
+        const policy = writeCtx.policy;
         // Optimistic concurrency: the version observed at load must still hold,
         // unless the user explicitly chose to overwrite after a conflict.
         if (force !== true && baseVersion !== info.version) {
@@ -291,7 +382,13 @@ export function apply(ctx) {
           after: content,
           source: 'editor',
         });
-        sendJson(res, 200, { ok: true, operation: outcome.operation, version: outcome.version, revisionId });
+        sendJson(res, 200, {
+          ok: true,
+          operation: outcome.operation,
+          version: outcome.version,
+          revisionId,
+          ...writeCtx.escalated ? { wroteVia: writeCtx.via } : {},
+        });
       } catch (error) {
         const code = errorCode(error);
         if (code === 'FS_STALE_VERSION') {
@@ -407,7 +504,18 @@ export function apply(ctx) {
       try {
         const located = await locateEditable(sessionId, path);
         if (located.failure) { sendJson(res, located.failure.status, { ok: false, ...located.failure }); return; }
-        const { target, policy } = located;
+        const { target } = located;
+        const targetPath = ctx.fs.processPath(target);
+        const writeCtx = await writeContextFor(sessionId, targetPath);
+        if (writeCtx.denied) {
+          sendJson(res, 200, {
+            ok: false,
+            code: 'sandbox-denied',
+            error: sandboxDeniedMessage(writeCtx.policy, targetPath),
+          });
+          return;
+        }
+        const policy = writeCtx.policy;
         const absolutePath = ctx.fs.processPath(target);
         const revision = getRevision(absolutePath, id);
         if (revision === undefined) { sendJson(res, 200, { ok: false, code: 'not-found', error: 'no such revision' }); return; }
