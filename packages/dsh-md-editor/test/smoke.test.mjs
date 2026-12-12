@@ -452,6 +452,40 @@ test('client: edit mode shows find highlights through a mirror layer', async () 
   assert.match(source, /backdrop\.scrollTop = area\.scrollTop/, 'the mirror must follow the scroll');
 });
 
+test('client: markdown blocks are parsed with offsets that point into the source', async () => {
+  const { exports } = await loadClient();
+  const text = [
+    '# 标题',
+    '正文一行',
+    '正文二行',
+    '- 条目一',
+    '- 条目二',
+    '> 引用',
+    '```',
+    'code()',
+    '```',
+    '---',
+  ].join('\n');
+
+  const blocks = exports.parseMarkdownBlocks(text);
+  assert.deepEqual(blocks.map(b => b.kind), ['heading', 'paragraph', 'list', 'quote', 'code', 'hr']);
+  const heading = blocks[0];
+  assert.equal(text.slice(heading.offset, heading.offset + heading.text.length), '标题');
+  const list = blocks[2];
+  assert.deepEqual(list.items.map(item => item.text), ['条目一', '条目二']);
+  for (const item of list.items) {
+    assert.equal(text.slice(item.offset, item.offset + item.text.length), item.text);
+  }
+  assert.equal(blocks[4].text, 'code()');
+});
+
+test('client: the reading view renders markdown and offers a source toggle', async () => {
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /className: 'mdedit-prose'/, 'rendered container must exist');
+  assert.match(source, /setRendered\(\(on\) => !on\)/, 'the mode must be switchable');
+  assert.match(source, /const emitText = \(raw, start\)/, 'rendering must keep source offsets for find');
+});
+
 test('client: outline parses headings, ignores code fences, and gives real offsets', async () => {
   const { exports } = await loadClient();
   const text = [

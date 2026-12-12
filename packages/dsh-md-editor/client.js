@@ -62,6 +62,9 @@ window.__ModuleLoader__.load({
       'editor.tocTitle': '按标题跳转',
       'editor.tocEmpty': '这篇文章没有标题',
       'editor.tocClose': '关闭目录',
+      'editor.rendered': '渲染',
+      'editor.source': '源码',
+      'editor.renderHint': '渲染视图 · 点「源码」看原始 Markdown',
       'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
       'editor.followHint': '跟随磁盘中 · 开始输入即暂停同步',
       'editor.following': '跟随中',
@@ -134,6 +137,9 @@ window.__ModuleLoader__.load({
       'editor.tocTitle': 'Jump by heading',
       'editor.tocEmpty': 'No headings in this document',
       'editor.tocClose': 'Close outline',
+      'editor.rendered': 'Rendered',
+      'editor.source': 'Source',
+      'editor.renderHint': 'Rendered view · switch to Source for raw Markdown',
       'editor.viewHint': 'Read-only · follows the file on disk every 2s',
       'editor.followHint': 'Following disk · typing pauses the sync',
       'editor.following': 'Following',
@@ -278,6 +284,32 @@ window.__ModuleLoader__.load({
   font:13.5px/1.75 var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);
   color:var(--dsw-alias-label-primary,#222);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
 .mdedit-view[data-empty="true"]{color:var(--dsw-alias-label-tertiary,#999)}
+/* Rendered reading view: prose typography, same scroll contract as the <pre>. */
+.mdedit-prose{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 16px;
+  font:13.5px/1.75 var(--dsw-font-family,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);
+  color:var(--dsw-alias-label-primary,#222);overflow-wrap:anywhere}
+.mdedit-prose-p{margin:0 0 .72em;white-space:pre-wrap}
+.mdedit-prose-h{margin:1.1em 0 .45em;line-height:1.4;font-weight:650}
+.mdedit-prose-h:first-child{margin-top:0}
+.mdedit-prose-h1{font-size:1.5em}
+.mdedit-prose-h2{font-size:1.28em}
+.mdedit-prose-h3{font-size:1.12em}
+.mdedit-prose-h4,.mdedit-prose-h5,.mdedit-prose-h6{font-size:1em;color:var(--dsw-alias-label-secondary,#555)}
+.mdedit-prose-quote{margin:0 0 .72em;padding:.15em 0 .15em .8em;
+  border-left:3px solid var(--dsw-alias-border-l3,rgba(0,0,0,.18));
+  color:var(--dsw-alias-label-secondary,#555)}
+.mdedit-prose-quote p{margin:0 0 .3em;white-space:pre-wrap}
+.mdedit-prose-list{margin:0 0 .72em;padding-left:1.5em}
+.mdedit-prose-list li{margin:.15em 0}
+.mdedit-prose-pre{margin:0 0 .72em;padding:10px 12px;overflow:auto;border-radius:6px;
+  background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));
+  font:12.5px/1.55 var(--dsw-font-mono,ui-monospace,Consolas,"Courier New",monospace);white-space:pre}
+.mdedit-prose-code{padding:.1em .32em;border-radius:4px;
+  background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.14));
+  font:0.92em/1.4 var(--dsw-font-mono,ui-monospace,Consolas,"Courier New",monospace)}
+.mdedit-prose-hr{border:0;border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));margin:1em 0}
+.mdedit-prose a{color:var(--dsw-alias-brand-primary,#4d6bfe);text-decoration:none}
+.mdedit-prose a:hover{text-decoration:underline}
 .mdedit-foot{display:flex;align-items:center;gap:10px;flex:none;height:30px;padding:0 12px;
   border-top:0.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));
   color:var(--dsw-alias-label-tertiary,#999);font-size:11px}
@@ -459,6 +491,9 @@ window.__ModuleLoader__.load({
         tocTitle: tr(t, 'editor.tocTitle', zh['editor.tocTitle']),
         tocEmpty: tr(t, 'editor.tocEmpty', zh['editor.tocEmpty']),
         tocClose: tr(t, 'editor.tocClose', zh['editor.tocClose']),
+        rendered: tr(t, 'editor.rendered', zh['editor.rendered']),
+        source: tr(t, 'editor.source', zh['editor.source']),
+        renderHint: tr(t, 'editor.renderHint', zh['editor.renderHint']),
         viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
         followHint: tr(t, 'editor.followHint', zh['editor.followHint']),
         following: tr(t, 'editor.following', zh['editor.following']),
@@ -663,12 +698,123 @@ window.__ModuleLoader__.load({
     // position:relative), covering the rendered body while editing.
     // ------------------------------------------------------------------
 
+    /**
+     * Split a document into lines, remembering where each one starts. Every
+     * offset the renderer hands back is a character position in the ORIGINAL
+     * text, so find hits and outline anchors keep working on rendered output.
+     * @param {string} text - the document.
+     * @returns {{line:string, offset:number}[]}
+     */
+    function splitLinesWithOffsets(text) {
+      const rows = [];
+      let offset = 0;
+      for (const line of String(text).split('\n')) {
+        rows.push({ line, offset });
+        offset += line.length + 1;
+      }
+      return rows;
+    }
+
+    const RE_HEADING = /^(#{1,6})[ \t]+(.*)$/;
+    const RE_FENCE = /^\s*(```|~~~)/;
+    const RE_HR = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
+    const RE_QUOTE = /^\s*>/;
+    const RE_LIST = /^(\s*)([-*+]|\d+[.)])[ \t]+(.*)$/;
+
+    /**
+     * Block-level Markdown, enough for prose: headings, paragraphs, lists,
+     * quotes, fenced code and rules. Inline syntax is left to the caller.
+     * @param {string} text - the document.
+     * @returns {object[]} blocks in document order.
+     */
+    function parseMarkdownBlocks(text) {
+      const lines = splitLinesWithOffsets(text);
+      const blocks = [];
+      let index = 0;
+      while (index < lines.length) {
+        const { line, offset } = lines[index];
+        if (/^\s*$/.test(line)) { index += 1; continue; }
+
+        const fence = RE_FENCE.exec(line);
+        if (fence !== null) {
+          const marker = fence[1];
+          const closer = new RegExp('^\\s*' + marker + '\\s*$');
+          const body = [];
+          let cursor = index + 1;
+          while (cursor < lines.length && !closer.test(lines[cursor].line)) {
+            body.push(lines[cursor].line);
+            cursor += 1;
+          }
+          blocks.push({ kind: 'code', text: body.join('\n') });
+          index = cursor + 1;
+          continue;
+        }
+
+        const heading = RE_HEADING.exec(line);
+        if (heading !== null) {
+          blocks.push({
+            kind: 'heading',
+            level: heading[1].length,
+            text: heading[2],
+            offset: offset + heading[1].length + 1,
+          });
+          index += 1;
+          continue;
+        }
+
+        if (RE_HR.test(line)) { blocks.push({ kind: 'hr' }); index += 1; continue; }
+
+        if (RE_QUOTE.test(line)) {
+          const items = [];
+          while (index < lines.length && RE_QUOTE.test(lines[index].line)) {
+            const match = /^\s*>[ \t]?(.*)$/.exec(lines[index].line);
+            items.push({ text: match[1], offset: lines[index].offset + (lines[index].line.length - match[1].length) });
+            index += 1;
+          }
+          blocks.push({ kind: 'quote', items });
+          continue;
+        }
+
+        if (RE_LIST.test(line)) {
+          const items = [];
+          while (index < lines.length && RE_LIST.test(lines[index].line)) {
+            const match = RE_LIST.exec(lines[index].line);
+            items.push({
+              text: match[3],
+              offset: lines[index].offset + match[1].length + match[2].length + 1,
+              marker: /\d/.test(match[2]) ? 'ol' : 'ul',
+            });
+            index += 1;
+          }
+          blocks.push({ kind: 'list', items });
+          continue;
+        }
+
+        const parts = [];
+        while (index < lines.length
+          && !/^\s*$/.test(lines[index].line)
+          && !RE_HEADING.test(lines[index].line)
+          && !RE_FENCE.test(lines[index].line)
+          && !RE_QUOTE.test(lines[index].line)
+          && !RE_LIST.test(lines[index].line)
+          && !RE_HR.test(lines[index].line)) {
+          parts.push(lines[index]);
+          index += 1;
+        }
+        blocks.push({ kind: 'paragraph', parts });
+      }
+      return blocks;
+    }
+
+    /** One inline formatting pattern, in priority order (bold before italic). */
+    const RE_INLINE = /(\*\*|__)([^\n]+?)\1|(\*|_)([^\n]+?)\3|`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+
     /** Line height of `.mdedit-text` (13px font at 1.7). */
     const EDITOR_LINE_HEIGHT = 22;
     /** Horizontal padding shared by `.mdedit-text` and its highlight backdrop. */
     const EDITOR_PAD_X = 14;
     /** Stamped into the footer so a running build can be identified on sight. */
-    const BUILD_TAG = 'b14';
+    const BUILD_TAG = 'b15';
 
     /** Scroll a container so the line holding `offset` sits mid-view. */
     function scrollToOffset(node, text, offset) {
@@ -712,6 +858,9 @@ window.__ModuleLoader__.load({
       // same document, and landing in a textarea means you cannot follow it.
       // Editing is an explicit choice from here on.
       const [viewing, setViewing] = useState(startInView === true);
+      // The reading surface renders Markdown by default; source is a toggle away
+      // for when the raw text matters (front matter, tables, escaping).
+      const [rendered, setRendered] = useState(true);
       const [text, setText] = useState('');
       const [baseVersion, setBaseVersion] = useState(null);
       const [savedText, setSavedText] = useState('');
@@ -1190,6 +1339,13 @@ window.__ModuleLoader__.load({
           h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.view + ' · ' + (file.path.split('/').pop() || file.path)),
           h('span', { key: 'g', className: 'mdedit-head-grow' }),
           phase === 'ready' ? h('span', { key: 'm', className: 'mdedit-head-meta' }, labels.lines + ' ' + lineCount) : null,
+          phase === 'ready'
+            ? h('button', {
+              key: 'mode', type: 'button', className: 'mdedit-ib',
+              title: rendered ? labels.renderHint : labels.view,
+              onClick: () => setRendered((on) => !on),
+            }, rendered ? labels.source : labels.rendered)
+            : null,
           h('button', {
             key: 'edit', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
             disabled: phase !== 'ready',
@@ -1279,6 +1435,100 @@ window.__ModuleLoader__.load({
 
       const viewText = () => (text.length === 0 ? labels.viewDirty : highlightNodes(true));
 
+      /**
+       * Emit one raw text run as nodes, cutting it at the find hits that fall
+       * inside it. Because every run carries its original offset, highlighting
+       * survives markdown rendering: the syntax characters are dropped, but the
+       * positions are not guessed.
+       */
+      const emitText = (raw, start) => {
+        const end = start + raw.length;
+        const parts = [];
+        let cursor = start;
+        const useHits = matches.length > 0 && matches.length <= 1200;
+        for (const [index, hit] of (useHits ? matches : []).entries()) {
+          if (hit.end <= start || hit.start >= end) continue;
+          const from = Math.max(hit.start, start);
+          const to = Math.min(hit.end, end);
+          if (from > cursor) parts.push(raw.slice(cursor - start, from - start));
+          parts.push(h('mark', {
+            key: 'hit-' + from,
+            className: 'mdedit-hit',
+            'data-active': index === activeMatch ? 'true' : undefined,
+            ref: index === activeMatch ? activeMarkRef : undefined,
+          }, raw.slice(from - start, to - start)));
+          cursor = to;
+        }
+        if (flashOffset !== null && flashOffset >= start && flashOffset <= end) {
+          if (flashOffset > cursor) parts.push(raw.slice(cursor - start, flashOffset - start));
+          parts.push(h('span', { key: 'flash', ref: flashMarkRef, className: 'mdedit-anchor' }, '\u200b'));
+          cursor = flashOffset;
+        }
+        if (cursor < end) parts.push(raw.slice(cursor - start));
+        return parts;
+      };
+
+      /** Inline formatting inside one run of text. */
+      const inlineNodes = (raw, baseOffset) => {
+        const out = [];
+        let cursor = 0;
+        RE_INLINE.lastIndex = 0;
+        let match;
+        while ((match = RE_INLINE.exec(raw)) !== null) {
+          if (match.index > cursor) {
+            out.push(...emitText(raw.slice(cursor, match.index), baseOffset + cursor));
+          }
+          const at = baseOffset + match.index;
+          if (match[2] !== undefined) {
+            out.push(h('strong', { key: 'b·' + at }, emitText(match[2], at + match[1].length)));
+          } else if (match[4] !== undefined) {
+            out.push(h('em', { key: 'i·' + at }, emitText(match[4], at + match[3].length)));
+          } else if (match[5] !== undefined) {
+            out.push(h('code', { key: 'c·' + at, className: 'mdedit-prose-code' }, emitText(match[5], at + 1)));
+          } else if (match[6] !== undefined) {
+            out.push(h('a', {
+              key: 'a·' + at, href: match[7], target: '_blank', rel: 'noreferrer',
+            }, emitText(match[6], at + 1)));
+          }
+          cursor = match.index + match[0].length;
+        }
+        if (cursor < raw.length) out.push(...emitText(raw.slice(cursor), baseOffset + cursor));
+        return out;
+      };
+
+      // Rendered reading view. Recomputed with the text, so an agent's rewrite
+      // shows up formatted on the next poll.
+      const renderedBody = useMemo(() => {
+        if (!rendered) return null;
+        return parseMarkdownBlocks(text).map((block, index) => {
+          const key = block.kind + '·' + index;
+          if (block.kind === 'code') {
+            return h('pre', { key, className: 'mdedit-prose-pre' }, h('code', null, block.text));
+          }
+          if (block.kind === 'hr') return h('hr', { key, className: 'mdedit-prose-hr' });
+          if (block.kind === 'heading') {
+            return h('h' + block.level, { key, className: 'mdedit-prose-h' },
+              inlineNodes(block.text, block.offset));
+          }
+          if (block.kind === 'quote') {
+            return h('blockquote', { key, className: 'mdedit-prose-quote' },
+              block.items.map((item, at) => h('p', { key: 'p' + at }, inlineNodes(item.text, item.offset))));
+          }
+          if (block.kind === 'list') {
+            const ordered = block.items[0]?.marker === 'ol';
+            return h(ordered ? 'ol' : 'ul', { key, className: 'mdedit-prose-list' },
+              block.items.map((item, at) => h('li', { key: 'li' + at }, inlineNodes(item.text, item.offset))));
+          }
+          // Paragraph: consecutive lines keep their own offsets, so a hit that
+          // spans a line break still lands on the right node.
+          return h('p', { key, className: 'mdedit-prose-p' },
+            block.parts.flatMap((part, at) => [
+              ...(at === 0 ? [] : ['\n']),
+              ...inlineNodes(part.text, part.offset),
+            ]));
+        });
+      }, [rendered, text, matches, activeMatch, flashOffset]);
+
       // Non-blocking notice: the disk moved while a draft exists.
       const remoteBar = bar !== null || !remoteStale || !dirty ? null : h('div', {
         className: 'mdedit-bar', 'data-kind': 'info',
@@ -1307,17 +1557,26 @@ window.__ModuleLoader__.load({
             h('button', { key: 'r', type: 'button', className: 'mdedit-ib', onClick: () => { void load(); } }, labels.retry),
           ])
           : viewing
-            ? h('pre', {
-              ref: viewRef,
-              className: 'mdedit-view',
-              'data-empty': text.length === 0 ? 'true' : undefined,
-              tabIndex: 0,
-              'aria-label': labels.view + ' ' + file.path,
-              onDoubleClick: () => setViewing(false),
-              // Remember where the reader was: switching to the editor should not
-              // cost them their place in a long draft.
-              onScroll: (event) => rememberScroll(event.currentTarget),
-            }, viewText())
+            ? (rendered && text.length > 0
+              ? h('div', {
+                ref: viewRef,
+                className: 'mdedit-prose',
+                tabIndex: 0,
+                'aria-label': labels.view + ' ' + file.path,
+                onDoubleClick: () => setViewing(false),
+                onScroll: (event) => rememberScroll(event.currentTarget),
+              }, renderedBody)
+              : h('pre', {
+                ref: viewRef,
+                className: 'mdedit-view',
+                'data-empty': text.length === 0 ? 'true' : undefined,
+                tabIndex: 0,
+                'aria-label': labels.view + ' ' + file.path,
+                onDoubleClick: () => setViewing(false),
+                // Remember where the reader was: switching to the editor should not
+                // cost them their place in a long draft.
+                onScroll: (event) => rememberScroll(event.currentTarget),
+              }, viewText()))
             : h('div', { className: 'mdedit-edit-wrap' }, [
               // Transparent-glyph mirror: only the marks' backgrounds show.
               h('div', {
@@ -1453,7 +1712,9 @@ window.__ModuleLoader__.load({
             onClick: openFind, title: 'Ctrl+F',
           }, '🔍 ' + labels.find)
           : null,
-        h('span', { key: 'h' }, viewing ? labels.viewHint : following ? labels.followHint : labels.hint),
+        h('span', { key: 'h' }, viewing
+          ? (rendered ? labels.renderHint : labels.viewHint)
+          : following ? labels.followHint : labels.hint),
         // Build stamp: tells a stale browser bundle apart from a real bug.
         h('span', { key: 'b', className: 'mdedit-build', title: 'build' }, BUILD_TAG),
       ].filter(Boolean));
@@ -2079,6 +2340,7 @@ window.__ModuleLoader__.load({
     exports.parseFileAddress = parseFileAddress;
     exports.isEditablePath = isEditablePath;
     exports.parseHeadings = parseHeadings;
+    exports.parseMarkdownBlocks = parseMarkdownBlocks;
     return module.exports;
   },
 });
