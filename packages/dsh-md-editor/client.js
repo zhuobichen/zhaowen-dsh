@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
     const API_RESTORE = '/dsh-md-editor/api/restore';
     const API_FILES = '/dsh-md-editor/api/files';
     const API_LIST = '/dsh-md-editor/api/list';
-    const API_SESSIONS = '/dsh-md-editor/api/sessions';
+    const API_GIT = '/dsh-md-editor/api/git-last';
     const FILE_PREFIX = 'dsh-resource://file/';
     const EDITABLE_SUFFIXES = ['.md', '.markdown', '.mdx', '.txt'];
 
@@ -65,6 +65,10 @@ window.__ModuleLoader__.load({
       'editor.rendered': '渲染',
       'editor.source': '源码',
       'editor.renderHint': '渲染视图 · 点「源码」看原始 Markdown',
+      'editor.gitLast': '上次提交',
+      'editor.gitLastTitle': '查看上一次 git 提交时的完整文档',
+      'editor.gitBack': '返回当前版本',
+      'editor.gitBanner': '上次提交',
       'editor.viewHint': '只读 · 每 2 秒同步磁盘最新内容',
       'editor.followHint': '跟随磁盘中 · 开始输入即暂停同步',
       'editor.following': '跟随中',
@@ -140,6 +144,10 @@ window.__ModuleLoader__.load({
       'editor.rendered': 'Rendered',
       'editor.source': 'Source',
       'editor.renderHint': 'Rendered view · switch to Source for raw Markdown',
+      'editor.gitLast': 'Last commit',
+      'editor.gitLastTitle': 'View the document as of the last git commit',
+      'editor.gitBack': 'Back to current',
+      'editor.gitBanner': 'Last commit',
       'editor.viewHint': 'Read-only · follows the file on disk every 2s',
       'editor.followHint': 'Following disk · typing pauses the sync',
       'editor.following': 'Following',
@@ -494,6 +502,10 @@ window.__ModuleLoader__.load({
         rendered: tr(t, 'editor.rendered', zh['editor.rendered']),
         source: tr(t, 'editor.source', zh['editor.source']),
         renderHint: tr(t, 'editor.renderHint', zh['editor.renderHint']),
+        gitLast: tr(t, 'editor.gitLast', zh['editor.gitLast']),
+        gitLastTitle: tr(t, 'editor.gitLastTitle', zh['editor.gitLastTitle']),
+        gitBack: tr(t, 'editor.gitBack', zh['editor.gitBack']),
+        gitBanner: tr(t, 'editor.gitBanner', zh['editor.gitBanner']),
         viewHint: tr(t, 'editor.viewHint', zh['editor.viewHint']),
         followHint: tr(t, 'editor.followHint', zh['editor.followHint']),
         following: tr(t, 'editor.following', zh['editor.following']),
@@ -909,7 +921,7 @@ window.__ModuleLoader__.load({
     /** Horizontal padding shared by `.mdedit-text` and its highlight backdrop. */
     const EDITOR_PAD_X = 14;
     /** Stamped into the footer so a running build can be identified on sight. */
-    const BUILD_TAG = 'b16';
+    const BUILD_TAG = 'b17';
 
     /** Scroll a container so the line holding `offset` sits mid-view. */
     function scrollToOffset(node, text, offset) {
@@ -956,6 +968,9 @@ window.__ModuleLoader__.load({
       // The reading surface renders Markdown by default; source is a toggle away
       // for when the raw text matters (front matter, tables, escaping).
       const [rendered, setRendered] = useState(true);
+      // Snapshot of the document as of HEAD, shown in place of the working copy.
+      const [gitView, setGitView] = useState(null);
+      const [gitPhase, setGitPhase] = useState('idle');
       const [text, setText] = useState('');
       const [baseVersion, setBaseVersion] = useState(null);
       const [savedText, setSavedText] = useState('');
@@ -1134,6 +1149,35 @@ window.__ModuleLoader__.load({
           window.removeEventListener('resize', align);
         };
       }, [viewing, text, query, activeMatch, matches.length, syncBackdrop]);
+
+      const openGitLast = useCallback(async () => {
+        setGitPhase('loading');
+        setBar(null);
+        try {
+          const url = API_GIT + '?sessionId=' + encodeURIComponent(file.sessionId)
+            + '&path=' + encodeURIComponent(file.path);
+          const res = await fetch(url, { cache: 'no-store' });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+          if (!data || data.ok !== true) {
+            setBar({
+              kind: 'error',
+              message: labelsRef.current.gitLast + ': '
+                + ((data && (data.error || data.code)) || ('HTTP ' + res.status)),
+            });
+            setGitPhase('idle');
+            return;
+          }
+          setGitView({ text: data.text, commit: data.commit, date: data.date });
+          setGitPhase('idle');
+        } catch (error) {
+          if (!mountedRef.current) return;
+          setBar({ kind: 'error', message: labelsRef.current.gitLast + ': ' + String((error && error.message) || error) });
+          setGitPhase('idle');
+        }
+      }, [file.sessionId, file.path]);
+
+      const closeGitLast = useCallback(() => setGitView(null), []);
 
       const stepMatch = useCallback((delta) => {
         explicitStepRef.current = true;
@@ -1379,6 +1423,12 @@ window.__ModuleLoader__.load({
           return;
         }
         if (event.key === 'Escape') {
+          if (gitView !== null) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeGitLast();
+            return;
+          }
           if (tocOpen) {
             event.preventDefault();
             event.stopPropagation();
@@ -1399,7 +1449,7 @@ window.__ModuleLoader__.load({
           event.stopPropagation();
           requestClose();
         }
-      }, [save, requestClose, openFind, closeFind, findOpen, tocOpen]);
+      }, [save, requestClose, openFind, closeFind, findOpen, tocOpen, gitView, closeGitLast]);
 
       // Tab inserts two spaces instead of leaving the editor. The textarea is
       // uncontrolled, so write the DOM first and mirror into state — otherwise
@@ -1429,7 +1479,22 @@ window.__ModuleLoader__.load({
               ? h('span', { className: 'mdedit-status', 'data-kind': 'following' }, labels.following)
               : null;
 
-      const head = h('div', { className: 'mdedit-head' }, viewing
+      const head = h('div', { className: 'mdedit-head' }, gitView !== null
+        ? [
+          h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.gitBanner + ' · ' + (file.path.split('/').pop() || file.path)),
+          h('span', { key: 'g', className: 'mdedit-head-grow' }),
+          h('span', { key: 'm', className: 'mdedit-head-meta' },
+            [gitView.commit, gitView.date].filter(Boolean).join(' · ') || 'HEAD'),
+          h('button', {
+            key: 'back', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
+            onClick: closeGitLast,
+          }, labels.gitBack),
+          h('button', {
+            key: 'close', type: 'button', className: 'mdedit-ib',
+            onClick: requestClose, 'aria-label': labels.close, title: labels.close,
+          }, [glyph(XMARK, 12), labels.close]),
+        ].filter(Boolean)
+        : viewing
         ? [
           h('span', { key: 't', className: 'mdedit-head-title', title: file.path }, labels.view + ' · ' + (file.path.split('/').pop() || file.path)),
           h('span', { key: 'g', className: 'mdedit-head-grow' }),
@@ -1441,6 +1506,12 @@ window.__ModuleLoader__.load({
               onClick: () => setRendered((on) => !on),
             }, rendered ? labels.source : labels.rendered)
             : null,
+          h('button', {
+            key: 'git', type: 'button', className: 'mdedit-ib',
+            disabled: phase !== 'ready' || gitPhase === 'loading',
+            title: labels.gitLastTitle,
+            onClick: () => { void openGitLast(); },
+          }, gitPhase === 'loading' ? labels.loading : labels.gitLast),
           h('button', {
             key: 'edit', type: 'button', className: 'mdedit-ib', 'data-primary': 'true',
             disabled: phase !== 'ready',
@@ -1551,6 +1622,19 @@ window.__ModuleLoader__.load({
       }, [rendered, text, matches, activeMatch, flashOffset]);
       const showRendered = rendered && text.length > 0 && renderedBody !== null;
 
+      // The committed snapshot renders through the same builder, so the reading
+      // view looks identical whether you are looking at HEAD or the draft.
+      const gitNodes = useMemo(() => {
+        if (gitView === null) return null;
+        try {
+          return buildRenderedBlocks(gitView.text, {
+            h, matches: [], activeMatch: 0, flashOffset: null,
+          });
+        } catch {
+          return null;
+        }
+      }, [gitView]);
+
       // Non-blocking notice: the disk moved while a draft exists.
       const remoteBar = bar !== null || !remoteStale || !dirty ? null : h('div', {
         className: 'mdedit-bar', 'data-kind': 'info',
@@ -1571,7 +1655,11 @@ window.__ModuleLoader__.load({
         }, labels.keepMine),
       ]);
 
-      const body = phase === 'loading'
+      const body = gitView !== null
+        ? (rendered && gitNodes !== null
+          ? h('div', { className: 'mdedit-prose', tabIndex: 0 }, gitNodes)
+          : h('pre', { className: 'mdedit-view' }, gitView.text))
+        : phase === 'loading'
         ? h('div', { className: 'mdedit-center' }, labels.loading)
         : phase === 'load-error'
           ? h('div', { className: 'mdedit-center' }, [
@@ -1719,24 +1807,28 @@ window.__ModuleLoader__.load({
       ]);
 
       const foot = h('div', { className: 'mdedit-foot' }, [
-        h('span', { key: 'c' }, lineCount + ' ' + labels.lines + ' · ' + text.length + ' ' + labels.chars),
+        h('span', { key: 'c' }, gitView !== null
+          ? labels.gitBanner + ' · ' + gitView.text.split('\n').length + ' ' + labels.lines
+          : lineCount + ' ' + labels.lines + ' · ' + text.length + ' ' + labels.chars),
         h('span', { key: 'g', className: 'mdedit-foot-grow' }),
-        phase === 'ready' && headings.length > 0
+        phase === 'ready' && gitView === null && headings.length > 0
           ? h('button', {
             key: 'toc', type: 'button', className: 'mdedit-foot-link',
             'data-open': tocOpen ? 'true' : undefined,
             onClick: () => setTocOpen((open) => !open), title: labels.tocTitle,
           }, '📑 ' + labels.toc + ' ' + headings.length)
           : null,
-        phase === 'ready'
+        phase === 'ready' && gitView === null
           ? h('button', {
             key: 'f', type: 'button', className: 'mdedit-foot-link',
             onClick: openFind, title: 'Ctrl+F',
           }, '🔍 ' + labels.find)
           : null,
-        h('span', { key: 'h' }, viewing
-          ? (rendered ? labels.renderHint : labels.viewHint)
-          : following ? labels.followHint : labels.hint),
+        h('span', { key: 'h' }, gitView !== null
+          ? labels.gitBack
+          : viewing
+            ? (rendered ? labels.renderHint : labels.viewHint)
+            : following ? labels.followHint : labels.hint),
         // Build stamp: tells a stale browser bundle apart from a real bug.
         h('span', { key: 'b', className: 'mdedit-build', title: 'build' }, BUILD_TAG),
       ].filter(Boolean));

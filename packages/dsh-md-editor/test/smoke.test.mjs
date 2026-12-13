@@ -352,6 +352,87 @@ test('host: a sandbox refusal from the fs layer still surfaces, not swallowed', 
   assert.equal(writes.length, 0);
 });
 
+test('host: git-last returns the file as of HEAD, not the working copy', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  const dir = mkdtempSync(join(tmpdir(), 'mdedit-git-'));
+  const file = join(dir, 'doc.md');
+  try {
+    const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { stdio: 'pipe' });
+    git('init', '-q');
+    writeFileSync(file, 'committed version\n', 'utf8');
+    git('add', 'doc.md');
+    git('commit', '-q', '-m', 'first');
+    // The working copy diverges; the route must still report HEAD.
+    writeFileSync(file, 'working copy\n', 'utf8');
+
+    const { apply } = await loadHost();
+    const { ctx, routes } = makeHostCtx({ [file]: { text: 'working copy\n', version: 'v1' } });
+    apply(ctx);
+    const res = fakeRes();
+    const url = `/dsh-md-editor/api/git-last?sessionId=s&path=${encodeURIComponent(file)}`;
+    await routes.get('/dsh-md-editor/api/git-last').handler(fakeReq({ url }), res);
+    const data = res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.text, 'committed version\n');
+    assert.match(data.commit, /^[0-9a-f]{4,}$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host: git-last explains an uncommitted file instead of returning junk', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+
+  const dir = mkdtempSync(join(tmpdir(), 'mdedit-git2-'));
+  const file = join(dir, 'fresh.md');
+  try {
+    execFileSync('git', ['-C', dir, 'init', '-q'], { stdio: 'pipe' });
+    writeFileSync(join(dir, 'other.md'), 'x\n', 'utf8');
+    writeFileSync(file, 'untracked\n', 'utf8');
+
+    const { apply } = await loadHost();
+    const { ctx, routes } = makeHostCtx({ [file]: { text: 'untracked\n', version: 'v1' } });
+    apply(ctx);
+    const res = fakeRes();
+    const url = `/dsh-md-editor/api/git-last?sessionId=s&path=${encodeURIComponent(file)}`;
+    await routes.get('/dsh-md-editor/api/git-last').handler(fakeReq({ url }), res);
+    const data = res.json();
+    assert.equal(data.ok, false);
+    assert.ok(['not-committed', 'empty-repository'].includes(data.code), `unexpected code ${data.code}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host: git-last is view-only — a write attempt is refused outright', async () => {
+  const { apply } = await loadHost();
+  const { ctx, routes, writes } = makeHostCtx({ 'a.md': { text: 'x', version: 'v1' } });
+  apply(ctx);
+  const res = fakeRes();
+  await routes.get('/dsh-md-editor/api/git-last').handler(fakeReq({
+    method: 'POST',
+    url: '/dsh-md-editor/api/git-last?sessionId=s&path=a.md',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: 's', path: 'a.md' }),
+  }), res);
+  assert.equal(res.status, 405);
+  assert.equal(writes.length, 0, 'looking at history must never write');
+});
+
+test('client: the last-commit button talks to the git route', async () => {
+  const source = await readFile(join(pkgRoot, 'client.js'), 'utf8');
+  assert.match(source, /const API_GIT = '\/dsh-md-editor\/api\/git-last'/, 'the route constant must exist');
+  assert.match(source, /const openGitLast = useCallback/, 'the header button must fetch the committed text');
+  assert.match(source, /labels\.gitBanner \+ ' · '/, 'the header must say which version is on screen');
+});
+
 // ---------------------------------------------------------------------------
 // Client half under a fake module loader.
 // ---------------------------------------------------------------------------

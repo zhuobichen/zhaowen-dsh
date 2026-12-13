@@ -34,9 +34,16 @@
  *        → writes the revision's after-text back through the same guarded path
  */
 
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { basename, dirname } from 'node:path';
 import { recordRevision, listRevisions, getRevision, listTrackedFiles, isTrackedPath, revisionsSince, combinedDiff } from './history.js';
 
+const execFileAsync = promisify(execFile);
+
 export const name = 'md-editor';
+// Test seam: the git reader is pure enough to exercise without a Host.
+export { readLastCommit, GitVersionError };
 // Object-form inject: tools is required for the agent-facing history tool;
 // the HTTP routes need webServer/connection/fs. systemPrompt is optional —
 // the hint section registers only where the service exists.
@@ -54,6 +61,7 @@ const ROUTE_HISTORY = '/dsh-md-editor/api/history';
 const ROUTE_RESTORE = '/dsh-md-editor/api/restore';
 const ROUTE_FILES = '/dsh-md-editor/api/files';
 const ROUTE_LIST = '/dsh-md-editor/api/list';
+const ROUTE_GIT = '/dsh-md-editor/api/git-last';
 /** Request body cap for one save; generous for prose, bounded for memory. */
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 /** Files larger than this are refused for editing (the preview still reads them). */
@@ -112,6 +120,86 @@ function detectLineEndings(raw) {
 function restoreLineEndings(content, style) {
   const normalized = content.replaceAll('\r\n', '\n');
   return style === 'CRLF' ? normalized.split('\n').join('\r\n') : normalized;
+}
+
+/** Failure carrying the code the route reports verbatim. */
+class GitVersionError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'GitVersionError';
+    this.code = code;
+  }
+}
+
+/**
+ * Read the file's content as of the last commit (HEAD).
+ *
+ * `git show HEAD:<path>` is the authoritative answer — it needs no working-tree
+ * state and returns nothing for an untracked file, which is exactly the honest
+ * "no committed version yet" case.
+ *
+ * @param {string} absolutePath - absolute path of the working-tree file.
+ * @returns {Promise<{text:string, commit:string, date:string, repoRoot:string, relativePath:string}>}
+ */
+async function readLastCommit(absolutePath) {
+  const dir = dirname(absolutePath);
+  let repoRoot;
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { windowsHide: true });
+    repoRoot = stdout.trim();
+  } catch (error) {
+    if (error?.code === 'ENOENT') throw new GitVersionError('git-missing', 'git is not installed or not on PATH');
+    throw new GitVersionError('no-git-version', 'this file is not inside a git repository');
+  }
+  if (repoRoot.length === 0) throw new GitVersionError('no-git-version', 'this file is not inside a git repository');
+
+  // Ask git for the path instead of computing it: Windows hands back 8.3
+  // spellings (CHENLI~1) that `path.relative` cannot reconcile with the long
+  // path git reports, and the mismatch reads as "outside repository".
+  let prefix = '';
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', dir, 'rev-parse', '--show-prefix'], { windowsHide: true });
+    prefix = stdout.trim();
+  } catch {
+    prefix = '';
+  }
+  const root = repoRoot;
+  const relativePath = `${prefix}${basename(absolutePath)}`.replaceAll('\\', '/');
+  let text;
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', root, 'show', `HEAD:${relativePath}`], {
+      windowsHide: true,
+      maxBuffer: MAX_EDIT_BYTES,
+    });
+    text = stdout;
+  } catch (error) {
+    const stderr = String(error?.stderr ?? error?.message ?? '');
+    // An empty repository fails before the path is ever looked at, so it has to
+    // be classified first — otherwise it reads as a generic git failure.
+    if (/invalid object name 'HEAD'|unknown revision|bad revision|does not have any commits|ambiguous argument 'HEAD'|Needed a single revision/i.test(stderr)) {
+      throw new GitVersionError('empty-repository', 'this repository has no commits yet');
+    }
+    if (/does not exist in 'HEAD'|exists on disk, but not in 'HEAD'|path .* does not exist|but not in 'HEAD'/i.test(stderr)) {
+      throw new GitVersionError('not-committed', 'this file has no committed version yet (untracked or renamed)');
+    }
+    throw new GitVersionError('git-failed', `git show failed: ${stderr.trim().split('\n')[0] || 'unknown error'}`);
+  }
+
+  let commit = '';
+  let date = '';
+  try {
+    const { stdout } = await execFileAsync(
+      'git',
+      ['-C', root, 'log', '-1', '--format=%h%x09%ad', '--date=short', '--', relativePath],
+      { windowsHide: true },
+    );
+    const [hash, day] = stdout.trim().split('\t');
+    commit = hash ?? '';
+    date = day ?? '';
+  } catch {
+    // Commit metadata is decoration; the content is the deliverable.
+  }
+  return { text, commit, date, repoRoot: root, relativePath };
 }
 
 export function apply(ctx) {
@@ -451,6 +539,38 @@ export function apply(ctx) {
       }
     },
   }), 'md-editor: list route');
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: ROUTE_GIT,
+    handler: async (req, res) => {
+      if (rejectUnauthorized(req, res)) return;
+      if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'GET required' }); return; }
+      try {
+        const url = new URL(String(req.url ?? '/'), 'http://localhost');
+        const sessionId = url.searchParams.get('sessionId') ?? '';
+        const path = url.searchParams.get('path') ?? '';
+        const located = await locateEditable(sessionId, path);
+        if (located.failure) { sendJson(res, located.failure.status, { ok: false, ...located.failure }); return; }
+        const absolutePath = ctx.fs.processPath(located.target);
+        const version = await readLastCommit(absolutePath);
+        sendJson(res, 200, {
+          ok: true,
+          text: version.text,
+          commit: version.commit,
+          date: version.date,
+          relativePath: version.relativePath,
+          bytes: Buffer.byteLength(version.text, 'utf8'),
+        });
+      } catch (error) {
+        if (error instanceof GitVersionError) {
+          sendJson(res, 200, { ok: false, code: error.code, error: errorMessage(error) });
+          return;
+        }
+        sendJson(res, 200, { ok: false, code: errorCode(error), error: errorMessage(error) });
+      }
+    },
+  }), 'md-editor: git last route');
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
