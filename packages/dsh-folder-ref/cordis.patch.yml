@@ -1,0 +1,5 @@
+# dsh-folder-ref 的 bundle patch：只挂客户端半身。
+- insert:
+    - id: folder-ref
+      name: '@zhuobichen/dsh-folder-ref'
+      config: {}
