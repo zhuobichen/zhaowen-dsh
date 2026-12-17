@@ -28,6 +28,9 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
-    "client": "./client.js"
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
   }
 }
