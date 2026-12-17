@@ -138,7 +138,9 @@ const heuristicIntent = (query) => {
     intent: quoted ? 'exact' : wantsTool ? 'tool' : recent ? 'time' : 'topic',
     scope: wantsTool ? 'all' : 'text',
     window: windowKind,
-    confidence: undefined,
+    // 不写 confidence: undefined —— DSH 工具输出必须是无损 JSON，
+    // 带值为 undefined 的键会让会话报 `value is not lossless JSON`。
+    // 启发式本来就算不出置信度，干脆不出现这个键。
   }
 }
 
@@ -223,12 +225,14 @@ const routeIntent = async (jev, query, catalogSample, candidates = [], log = () 
     })
     if (missingTermFields > 0) log('jev term-select: ' + missingTermFields + ' 个候选缺 noul 字段（契约不符，按保留处理）')
 
+    const confidence = intent === undefined ? undefined : decided.answers.intent?.probabilities?.[intent]
     return {
       source: 'jev',
       intent: intent in INTENT_CRITERIA ? intent : 'topic',
       scope: scope in SCOPE_CRITERIA ? scope : 'text',
       window: window in WINDOW_CRITERIA ? window : 'any',
-      confidence: intent === undefined ? undefined : decided.answers.intent?.probabilities?.[intent],
+      // 没拿到概率就不出现这个键（不能是 undefined，否则输出不是无损 JSON）
+      ...(confidence === undefined ? {} : { confidence }),
       // 全被否也退回全部候选：宁可多搜，不要因为一次判断把查询清空
       keptTerms: kept.length > 0 ? kept : terms,
       droppedTerms: terms.filter((token) => !kept.includes(token)),
@@ -743,7 +747,9 @@ export function apply(ctx, config = {}) {
           const rest = sessions.slice(8)
           sessions.length = 0
           sessions.push(...reordered, ...rest)
-          rerankInfo = { applied: true, best: decided.answers.best?.choice ?? null, scores: scored.map((row) => row.score) }
+          rerankInfo = { applied: true, best: decided.answers.best?.choice ?? null,
+            // 不能出现 undefined：输出必须是无损 JSON（未拿到分用 null 表示）
+            scores: scored.map((row) => row.score === undefined ? null : row.score) }
           log('jev rerank: ' + scored.map((row, i) => 'c' + (i + 1) + '=' + (row.score === undefined ? '-' : row.score.toFixed(2))).join(' '))
         } else {
           rerankInfo = { applied: false, reason: '未拿到任何 noul 分数' }
@@ -841,6 +847,25 @@ export function apply(ctx, config = {}) {
   //#endregion
 
   //#region 工具
+  /** 把值洗成无损 JSON：对象里值为 undefined / 函数 / symbol 的键删掉，
+   *  数组里的这类元素变 null（与 JSON.stringify 的丢键/转 null 行为对齐），
+   *  非有限数字也转 null。DSH 会拒绝含 undefined 的输出（`value is not lossless JSON`）。
+   *  返回对象本身（不改变节点类型），只做一次浅-深拷贝。 */
+  const lossless = (value) => {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null
+    if (Array.isArray(value)) return value.map((item) => (item === undefined || typeof item === 'function' || typeof item === 'symbol' ? null : lossless(item)))
+    if (typeof value === 'object') {
+      const out = {}
+      for (const [key, item] of Object.entries(value)) {
+        if (item === undefined || typeof item === 'function' || typeof item === 'symbol') continue
+        out[key] = lossless(item)
+      }
+      return out
+    }
+    return null
+  }
+
   const OUTPUT = {
     schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
     render: (_args, value) => [{ type: 'text', text: typeof value?.text === 'string' ? value.text : JSON.stringify(value, null, 2) }],
@@ -874,7 +899,7 @@ export function apply(ctx, config = {}) {
           limit: Math.min(50, Math.max(1, Number(args.limit) || 8)),
           source: 'agent',
         })
-        return { ...result, text: format(result) }
+        return lossless({ ...result, text: format(result) })
       },
     }),
   )
@@ -898,11 +923,11 @@ export function apply(ctx, config = {}) {
           limit: args.limit,
           includeTools: args.includeTools === true,
         })
-        if (result.ok !== true) return { ...result, text: '读取失败：' + (result.error ?? result.code) }
+        if (result.ok !== true) return lossless({ ...result, text: '读取失败：' + (result.error ?? result.code) })
         const lines = result.turns.map(
           (turn) => `#${turn.seq} [${turn.role} ${String(turn.time).slice(0, 16)}] ${String(turn.text).replace(/\s+/g, ' ').slice(0, 300)}`,
         )
-        return { ...result, text: (result.title ? '会话：' + result.title + '\n' : '') + lines.join('\n') }
+        return lossless({ ...result, text: (result.title ? '会话：' + result.title + '\n' : '') + lines.join('\n') })
       },
     }),
   )
@@ -918,11 +943,11 @@ export function apply(ctx, config = {}) {
       output: OUTPUT,
       execute: async (args) => {
         const result = historyOf(args.limit)
-        if (result.ok !== true) return { ...result, text: '读取历史失败：' + (result.error ?? result.code) }
+        if (result.ok !== true) return lossless({ ...result, text: '读取历史失败：' + (result.error ?? result.code) })
         const lines = result.items.map(
           (item) => `- ${item.at.slice(5, 16)} [${item.source}] 「${item.query}」 意图 ${item.intent ?? '-'} 命中 ${item.hits} 首位 ${item.top || '-'}`,
         )
-        return { ...result, text: lines.length === 0 ? '还没有检索历史。' : lines.join('\n') }
+        return lossless({ ...result, text: lines.length === 0 ? '还没有检索历史。' : lines.join('\n') })
       },
     }),
   )
