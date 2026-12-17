@@ -1,0 +1,32 @@
+{
+  "name": "@zhuobichen/dsh-session-merge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "把两个会话合并成一个新会话：A、B 事件按序拼接，seq 重排，turn/step 接续，源会话原样保留",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "merge.js",
+    "zstd.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "dsh": ">=0.2.2-rc.1 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

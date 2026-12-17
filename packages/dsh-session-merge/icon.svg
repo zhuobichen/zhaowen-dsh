@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <!-- two bubbles converging into one -->
+  <rect x="3" y="4" width="12" height="9" rx="3" fill="#8ca7d4"/>
+  <rect x="21" y="4" width="12" height="9" rx="3" fill="#c3cfe6"/>
+  <path d="M18 13v4M11 17h14M11 17l-4 4M25 17l4 4" stroke="#3550d1" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <rect x="8" y="21" width="20" height="11" rx="4" fill="#3550d1"/>
+  <path d="M15 26.5h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+</svg>

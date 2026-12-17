@@ -1,0 +1,5 @@
+# dsh-session-merge 的 bundle patch：只挂插件本体（纯宿主半身）。
+- insert:
+    - id: session-merge
+      name: '@zhuobichen/dsh-session-merge'
+      config: {}
