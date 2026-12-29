@@ -70,3 +70,20 @@ lib/wiki.js        one 的知识图谱
 - `/one` 命令：状态、任务台账、审批、派发、重建图谱
 - 长期记忆落在 `$DSH_HOME/plugins/dsh-agent-supervisor/memory/`
   （原路径保留，避免迁移丢数据）
+
+## 合并说明：`dsh_session_send` 并入 `one_dispatch`
+
+这两个原来是同一件事的两种包装——都是 `sessionController.prompt(mode:'queue')`：
+
+| | `one_dispatch` | `dsh_session_send` |
+|---|---|---|
+| 目标选择 | `target: session_id` 或 `"auto"`（查图谱自动挑） | 只收精确 `session_id` |
+| 派发台账 + 监管 | 有 | **无** |
+| 返回 | `dispatch_id` / `status` / `note` | `ok` / `session_id` / `title` |
+
+现在 **`dsh_session_send` 走 `one_dispatch` 的同一条 `dispatch()` 路径**：
+同样进派发台账、同样被监管跟踪，只是 `target` 只接受精确 session_id（不自动选会话）。
+返回值因此会多出 `dispatch_id` / `status`（原来的 `ok` / `session_id` 仍在）。
+
+单独使用 `lib/supervisor.js`（没有 one 的桥接）时，`dsh_session_send` 会
+**自动回退到原实现**（不记台账），保证不依赖 one 也能用。

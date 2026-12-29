@@ -100,10 +100,14 @@ export function apply(ctx, config = {}) {
 
   const gated = withGate(ctx, deniedSessions)
 
-  // 两套实现原样跑：都注册自己的工具（工具名不冲突），也都可能注册自己的路由。
-  // 传入各自的 config 段，保留了原配置项（oneTitle / stallMinutes / onlySupervisor …）。
-  applyOne(gated, settings.one || {})
-  applySupervisor(gated, settings.supervisor || {})
+  // 先跑 one：它的 dispatch 含「发消息 + 记派发台账 + 监管跟踪」。
+  // 把 dispatch 桥接给 supervisor，让 dsh_session_send 也走同一条路径
+  // （两个工具原来只是同一个 controller.prompt 的两种包装——方案 A 合并）。
+  const one = applyOne(gated, settings.one || {})
+  applySupervisor(gated, {
+    ...(settings.supervisor || {}),
+    dispatchBridge: one && typeof one.dispatch === 'function' ? one.dispatch : undefined,
+  })
 
   // ── 界面：默认不注册；ui: true 时才让客户端 bundle 的 slot 生效 ──────────
   // 客户端 bundle 是否加载取决于包清单里的 dsh.client；本包的 package.json
