@@ -12,7 +12,7 @@
  *      替换副本是 model-only 的），所以清空后仍能回看历史；
  *   2. 系统提示（surface 头部的 system/message）**会被保留**，只清对话内容。
  */
-import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
+import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 
 export const name = 'command-clear'

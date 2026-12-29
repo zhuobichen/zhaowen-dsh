@@ -23,8 +23,8 @@
     "test:mcp": "node test/mcp-gate.test.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.5",
-    "@deepseek-ai/dsh-tools": "^0.2.1-rc.2"
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.2"
   },
   "keywords": [
     "dsh",
@@ -36,6 +36,6 @@
   ],
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
   }
 }

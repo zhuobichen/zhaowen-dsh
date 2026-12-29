@@ -52,6 +52,22 @@ export function apply(ctx: any, config: Config = {}): void {
   // 宿主桥：有 sessions 服务时走 create+flush+attach，导入立刻生效。
   const sessions = ctx.get ? ctx.get("sessions") : ctx.sessions;
   const workspaceRegistry = ctx.get ? ctx.get("workspaceRegistry") : undefined;
+  const forkedDetachers = new Set<() => void>();
+  if (typeof ctx.effect === "function") {
+    ctx.effect(
+      () => () => {
+        for (const detach of forkedDetachers) {
+          try {
+            detach();
+          } catch {
+            /* ignore */
+          }
+        }
+        forkedDetachers.clear();
+      },
+      "dsh-import: forked sessions",
+    );
+  }
 
   ctx.tools.register({
     name: "agent_sessions_scan",
@@ -248,7 +264,13 @@ export function apply(ctx: any, config: Config = {}): void {
       // 走 store.fork → 会话立刻进入宿主的会话目录，侧栏直接可见，
       // 而且不需要把整份日志搬进内存（大会话也就不会 OOM 宿主）。
       const live = typeof sessions?.get === "function" ? sessions.get(sourceId) : undefined;
-      if (live !== undefined && typeof sessions?.fork === "function") {
+      const canHostFork =
+        live !== undefined &&
+        typeof live.readonlyView === "function" &&
+        typeof sessions?.prepare === "function" &&
+        typeof sessions?.enter === "function" &&
+        typeof sessions?.announce === "function";
+      if (canHostFork) {
         let boundary: number | undefined;
         if (args?.atSeq === undefined) {
           const computed = latestCompletedPrefixBoundary(live.snapshotEvents() as any);
@@ -260,10 +282,19 @@ export function apply(ctx: any, config: Config = {}): void {
         report.boundary = boundary;
         report.events = boundary === undefined ? undefined : boundary + 1;
         if (args?.apply !== true) return report;
+        if (boundary === undefined) {
+          report.hostError = "没有可用的 fork 边界（会话里还没有已完成的轮次）；请传 atSeq";
+          return report;
+        }
 
         try {
-          const child = sessions.fork(live, boundary as any, childId as any);
-          await sessions.flush(child);
+          // DSH 0.4：fork 出可写 SessionData → prepare → flush → enter → announce。
+          const childData = await live.readonlyView().fork(childId, { at: boundary });
+          const child = sessions.prepare(childData, { mode: "create" });
+          await childData.flush();
+          const detach = sessions.enter(child);
+          forkedDetachers.add(detach);
+          sessions.announce(child);
           report.applied = true;
           report.target = String(child.id);
 
@@ -273,7 +304,7 @@ export function apply(ctx: any, config: Config = {}): void {
                 (await workspaceRegistry.resolveByPath(cwd)) ?? (await workspaceRegistry.create(cwd));
               if (ws) {
                 await ws.attachSession(child.id);
-                report.workspace = ws.title ?? ws.path;
+                report.workspace = ws.title ?? "";
               }
             } catch (error: any) {
               report.workspaceError = `工作区归属失败（会话已创建）: ${error?.message ?? error}`;

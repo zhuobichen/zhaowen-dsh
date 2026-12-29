@@ -135,8 +135,16 @@ export function apply(ctx) {
     if (registry !== undefined && typeof registry.list === 'function') {
       try {
         for (const workspace of registry.list() ?? []) {
-          if (typeof workspace?.path === 'string') {
-            workspaces.push({ path: workspace.path.replace(/[\\/]+$/, '').toLowerCase(), title: workspace.title || baseName(workspace.path) })
+          let workspacePath = typeof workspace?.path === 'string' ? workspace.path : ''
+          if (workspacePath === '' && typeof workspace?.defaultEnvironmentId === 'string') {
+            try {
+              workspacePath = registry.environments?.mainDirectory?.(workspace.defaultEnvironmentId) ?? ''
+            } catch {
+              /* 拿不到主目录就跳过这个工作区 */
+            }
+          }
+          if (typeof workspacePath === 'string' && workspacePath !== '') {
+            workspaces.push({ path: workspacePath.replace(/[\\/]+$/, '').toLowerCase(), title: workspace.title || baseName(workspacePath) })
           }
         }
       } catch {

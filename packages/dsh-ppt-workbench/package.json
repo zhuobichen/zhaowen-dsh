@@ -10,19 +10,33 @@
     "./client": "./client.js",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "catalog.js", "cordis.patch.yml", "README.md", "covers"],
+  "files": [
+    "index.js",
+    "client.js",
+    "catalog.js",
+    "cordis.patch.yml",
+    "README.md",
+    "covers"
+  ],
   "license": "MIT",
   "dsh": {
     "id": "dsh-ppt-workbench",
     "name": "PPT 设计工作台",
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   },
-  "dependencies": {
-    "@deepseek-ai/dsh-tools": "^0.2.1-rc.4"
+  "engines": {
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.2"
   }
 }

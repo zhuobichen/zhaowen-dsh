@@ -49,6 +49,17 @@ function records(state) {
   return Object.entries(table);
 }
 
+/** 0.4 起工作区记录不再有 path，主目录在 environments 表里；兼容 v2。 */
+function mainPathOf(state, record) {
+  if (typeof record?.path === 'string') return record.path;
+  const environmentId = record?.defaultEnvironmentId;
+  if (typeof environmentId !== 'string') return '';
+  const environment = state.tables?.environments?.[environmentId];
+  const resources = environment?.resources;
+  if (!Array.isArray(resources) || resources.length === 0) return '';
+  return typeof resources[0]?.path === 'string' ? resources[0].path : '';
+}
+
 /**
  * Which record currently lists a session.
  * @param {object} state - parsed workspace.json.
@@ -58,7 +69,8 @@ function records(state) {
 export function homesOf(state, sessionId) {
   return records(state)
     .filter(([, record]) => Array.isArray(record.sessionIds) && record.sessionIds.includes(sessionId))
-    .map(([, record]) => record.path);
+    .map(([, record]) => mainPathOf(state, record))
+    .filter((path) => path !== '');
 }
 
 /**
@@ -70,7 +82,7 @@ export function listWorkspaces(state) {
   return records(state).map(([id, record]) => ({
     id,
     title: typeof record.title === 'string' ? record.title : '',
-    path: record.path,
+    path: mainPathOf(state, record),
     count: Array.isArray(record.sessionIds) ? record.sessionIds.length : 0,
   }));
 }
@@ -127,7 +139,7 @@ export function resolveWorkspace(state, query) {
  */
 export function planMembership(state, sessionId, targetPath) {
   const rows = records(state);
-  const target = rows.find(([, record]) => samePath(record.path, targetPath));
+  const target = rows.find(([, record]) => samePath(mainPathOf(state, record), targetPath));
   if (target === undefined) {
     return {
       ok: false,

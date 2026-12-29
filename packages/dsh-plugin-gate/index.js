@@ -556,13 +556,35 @@ export function apply(ctx, rawConfig) {
    *  把主线程吃满、HTTP 接口全部超时（2026-12-06 事故二）。 */
   let applyingRestriction = false
 
+  /** 工具定义全集：0.4 的 ToolsService 用 visible() 读目录（不再有 schemas()）；旧版回退 schemas()。 */
+  function allToolDefs() {
+    const tools = ctx.tools
+    try {
+      if (tools && typeof tools.visible === 'function') {
+        const visible = tools.visible()
+        if (visible && typeof visible.values === 'function') {
+          const defs = []
+          for (const candidate of visible.values()) {
+            if (candidate && Array.isArray(candidate.definitions)) defs.push(...candidate.definitions)
+            else if (candidate && typeof candidate.name === 'string') defs.push(candidate)
+          }
+          return defs
+        }
+      }
+    } catch {
+      // 落到旧 API
+    }
+    if (tools && typeof tools.schemas === 'function') return tools.schemas()
+    return []
+  }
+
   /** 取工具名集合（带缓存）。 */
   function knownToolNames() {
     if (knownNamesCache !== null) return knownNamesCache
     try {
-      knownNamesCache = ctx.tools.schemas().map((schema) => schema.name)
+      knownNamesCache = allToolDefs().map((schema) => schema.name)
     } catch (error) {
-      debug('schemas() 读取失败：', String(error))
+      debug('工具目录读取失败：', String(error))
       knownNamesCache = []
     }
     return knownNamesCache
@@ -717,7 +739,7 @@ export function apply(ctx, rawConfig) {
   const specialTools = (capability) => {
     let all = []
     try {
-      all = ctx.tools.schemas()
+      all = allToolDefs()
     } catch {
       return []
     }
