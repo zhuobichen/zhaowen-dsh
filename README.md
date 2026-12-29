@@ -109,6 +109,11 @@ git tag dsh-team-v0.2.1   && git push origin dsh-team-v0.2.1
 | `team-ci.yml` | 改 `packages/dsh-team/**` | npm 构建（`tsc` 出 `lib/`） |
 | `term-ci.yml` | 改 `packages/dsh-term/**` | npm 安装 + `tsc --noEmit` |
 
+## 升级 DSH / 插件
+
+升级全局 `@deepseek-ai/dsh` 并同步本仓库插件依赖（含拉取本仓库、处理 ERESOLVE、第三方插件版本豁免、启动验证）的完整流程见
+[`docs/DSH升级与插件更新流程.md`](docs/DSH升级与插件更新流程.md)。
+
 ## 排障：插件激活失败（实测三类）
 
 启动日志里 `dsh: warning: N entries did not activate` 或页面顶部 `HARNESS / Failed to load plugins`，按下面三类对号入座。
