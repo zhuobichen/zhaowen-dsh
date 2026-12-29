@@ -1,0 +1,23 @@
+# dsh-session-ops 的 bundle patch：插进 profile 一行，注册两组工具。
+#
+# 合并自 dsh-one（one_* 工具 + /one 命令 + 监管循环）与
+# dsh-agent-supervisor（dsh_* 工具 + 长期记忆）。
+#
+# 默认不注册任何界面（package.json 无 dsh.client，不挂客户端 bundle）。
+# 工具默认对所有会话开放；配置 deniedSessions 前缀列表可排除特定会话。
+- insert:
+    - id: session-ops
+      name: '@zhuobichen/dsh-session-ops'
+      config:
+        # 会话 id 前缀黑名单：命中的会话不能调用本包工具。默认空 = 所有会话都可用。
+        deniedSessions: []
+        # 界面开关（当前无客户端代码，保留位）。默认 false。
+        ui: false
+        # 以下两段分别传给原 dsh-one / dsh-agent-supervisor 的实现，保留原有配置项。
+        one:
+          oneTitle: 一号
+          oneDir: ''
+          mode: one
+          stallMinutes: 15
+          notifyOne: true
+        supervisor: {}

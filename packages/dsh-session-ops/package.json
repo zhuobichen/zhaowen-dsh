@@ -1,0 +1,31 @@
+{
+  "name": "@zhuobichen/dsh-session-ops",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "会话运维工具包：合并 dsh-one（知识图谱/派活/审批新建/监管）与 dsh-agent-supervisor（会话管理/长期记忆）。默认只提供工具，不注册界面；工具默认对所有会话开放，可用前缀黑名单排除特定会话。",
+  "license": "MIT",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "id": "dsh-session-ops",
+    "name": "会话运维",
+    "version": "0.1.0",
+    "permissions": "会话读写（列/发消息/新建/改名/记忆）/ 知识图谱与派发台账 / HTTP 路由 /dsh-one-* 与 /dsh-agent-supervisor-*",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+  }
+}
