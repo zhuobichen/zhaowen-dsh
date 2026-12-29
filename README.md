@@ -148,6 +148,7 @@ exports.inject = ['slots', 'locale']   // 按实际用到的服务列，参考 d
 
 ## 事故复盘
 
+- [/clear 写坏 user/message 事件，导致整个会话列表不可见（2026-12-07）](docs/incidents/2026-12-07-clear命令写坏事件-会话列表崩溃.md)
 - [会话打开卡死：plugin-gate 每次 sync 枚举工具 schema + 全量事件数组（2026-12-06）](docs/incidents/2026-12-06-会话打开卡死-证据包.md)
 - [事故报告（问答版）：起因 / 经过 / 结果 + 20 问（2026-12-06）](docs/incidents/2026-12-06-会话打开卡死-问答.md)
 - [GPT 系模型工具调用被沙箱参数校验拦截：占位参数误触发“invalid justification / not strictly wider”（2026-12-17）](docs/incidents/2026-12-17-gpt工具调用沙箱参数报错.md)
