@@ -2,13 +2,10 @@
 
 练习产品 / 也可直接当工具用：把腾讯文档远端 MCP 的 **251 个工具**收成 **3 个工具**。
 
-背景数据见 [`../../context-engineering/02-case-tencent-docs.md`](../../context-engineering/02-case-tencent-docs.md)：
+背景数据见 [腾讯文档工具开销分析](https://github.com/zhuobichen/zhaowen-agent/blob/main/context-engineering/02-case-tencent-docs.md)：
 远端 `https://docs.qq.com/openapi/mcp` 一次 `tools/list` 下发 251 个工具、
 约 48 万字符 schema（≈11.5 万 token）。任何会话只要挂了这台 server，就无条件付这笔钱。
 而它本地的配置里**没有** `includeTools` / `excludeTools` 这类开关，改不了清单。
-
-> 注：上面那个 `../../context-engineering/` 链接指向 **zhaowen-agent** 仓库（方法在那边，
-> 实现在这边）。在两仓库间点不通，直接去 GitHub 的 `zhaowen-agent` 里看。
 
 ## 本机实测（2026-12-07）
 

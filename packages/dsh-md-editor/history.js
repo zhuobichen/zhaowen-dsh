@@ -15,7 +15,7 @@
  * Writes are append-only; a failed history write never fails the user's save.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -134,13 +134,33 @@ function dirOf(absolutePath) {
   return join(historyRoot(), fileKeyOf(absolutePath));
 }
 
-function readIndex(dir) {
+// Preserve legacy lowercase directory keys, but separate POSIX files inside them.
+function pathIdentity(path) {
+  const normalized = String(path).replaceAll('\\', '/');
+  return process.platform === 'win32' || /^[a-z]:\//i.test(normalized)
+    ? normalized.toLowerCase() : normalized;
+}
+
+function rowsFor(path, rows = readIndex(dirOf(path))) {
+  const key = pathIdentity(path);
+  return rows.filter(row => pathIdentity(row.path) === key);
+}
+
+function readIndex(dir, state) {
   const file = join(dir, 'index.jsonl');
   if (!existsSync(file)) return [];
-  const lines = readFileSync(file, 'utf8').split('\n').filter(line => line.trim() !== '');
+  const raw = readFileSync(file, 'utf8');
+  if (state) state.separate = raw.length > 0 && !raw.endsWith('\n');
+  const lines = raw.split('\n').filter(line => line.trim() !== '');
   const rows = [];
   for (const line of lines) {
-    try { rows.push(JSON.parse(line)); } catch { /* skip torn line */ }
+    try {
+      const row = JSON.parse(line);
+      if (typeof row?.id === 'string' && /^[a-z0-9]+-\d+$/.test(row.id)
+          && typeof row.path === 'string' && typeof row.at === 'string'
+          && typeof row.diff === 'string' && Number.isSafeInteger(row.seq)
+          && row.seq > 0) rows.push(row);
+    } catch { /* skip torn line */ }
   }
   return rows;
 }
@@ -158,7 +178,8 @@ export function recordRevision({ absolutePath, sessionId, before, after, source 
     if (normBefore === normAfter) return undefined;
     const dir = dirOf(absolutePath);
     mkdirSync(dir, { recursive: true });
-    const rows = readIndex(dir);
+    const state = {};
+    const rows = readIndex(dir, state);
     const seq = rows.length > 0 ? (rows[rows.length - 1].seq ?? rows.length) + 1 : 1;
     const id = `${Date.now().toString(36)}-${seq}`;
     const stats = diffStats(normBefore, normAfter);
@@ -177,8 +198,8 @@ export function recordRevision({ absolutePath, sessionId, before, after, source 
       afterBytes: Buffer.byteLength(normAfter, 'utf8'),
       diff,
     };
-    appendFileSync(join(dir, 'index.jsonl'), JSON.stringify(row) + '\n', 'utf8');
-    prune(dir);
+    appendFileSync(join(dir, 'index.jsonl'), (state.separate ? '\n' : '') + JSON.stringify(row) + '\n', 'utf8');
+    prune(dir, absolutePath);
     return id;
   } catch {
     return undefined;
@@ -186,14 +207,20 @@ export function recordRevision({ absolutePath, sessionId, before, after, source 
 }
 
 /** Keep only the newest MAX_REVISIONS revisions of one file. */
-function prune(dir) {
+function prune(dir, path) {
   try {
     const rows = readIndex(dir);
-    if (rows.length <= MAX_REVISIONS) return;
-    const drop = rows.slice(0, rows.length - MAX_REVISIONS);
-    const keep = rows.slice(rows.length - MAX_REVISIONS);
-    writeFileSync(join(dir, 'index.jsonl'), keep.map(row => JSON.stringify(row)).join('\n') + '\n', 'utf8');
+    const own = rowsFor(path, rows);
+    if (own.length <= MAX_REVISIONS) return;
+    const drop = own.slice(0, -MAX_REVISIONS);
+    const discarded = new Set(drop);
+    const keep = rows.filter(row => !discarded.has(row));
+    const retainedIds = new Set(keep.map(row => row.id));
+    const temp = join(dir, 'index.' + process.pid + '.tmp');
+    writeFileSync(temp, keep.map(row => JSON.stringify(row)).join('\n') + '\n', 'utf8');
+    renameSync(temp, join(dir, 'index.jsonl'));
     for (const row of drop) {
+      if (retainedIds.has(row.id)) continue;
       for (const suffix of ['.before', '.after']) {
         const file = join(dir, `${row.id}${suffix}`);
         try { if (existsSync(file)) unlinkSync(file); } catch { /* ignore */ }
@@ -204,8 +231,7 @@ function prune(dir) {
 
 /** List revisions of one file, newest first (metadata + diff, no full text). */
 export function listRevisions(absolutePath, limit = 50) {
-  const dir = dirOf(absolutePath);
-  const rows = readIndex(dir);
+  const rows = rowsFor(absolutePath);
   return rows.slice(-Math.max(1, limit)).reverse();
 }
 
@@ -213,15 +239,17 @@ export function listRevisions(absolutePath, limit = 50) {
 export function getRevision(absolutePath, id) {
   if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) return undefined;
   const dir = dirOf(absolutePath);
-  const row = readIndex(dir).find(entry => entry.id === id);
+  const row = rowsFor(absolutePath).find(entry => entry.id === id);
   if (row === undefined) return undefined;
   const beforeFile = join(dir, `${id}.before`);
   const afterFile = join(dir, `${id}.after`);
-  return {
-    ...row,
-    before: existsSync(beforeFile) ? readFileSync(beforeFile, 'utf8') : '',
-    after: existsSync(afterFile) ? readFileSync(afterFile, 'utf8') : '',
-  };
+  try {
+    const before = readFileSync(beforeFile, 'utf8');
+    const after = readFileSync(afterFile, 'utf8');
+    if ((row.beforeBytes != null && Buffer.byteLength(before) !== row.beforeBytes)
+        || (row.afterBytes != null && Buffer.byteLength(after) !== row.afterBytes)) return undefined;
+    return { ...row, before, after };
+  } catch { return undefined; }
 }
 
 /** Every tracked file with its latest revision, newest activity first. */
@@ -233,16 +261,16 @@ export function listTrackedFiles(limit = 50) {
     const dir = join(root, key);
     try {
       if (!statSync(dir).isDirectory()) continue;
-      const rows = readIndex(dir);
-      if (rows.length === 0) continue;
-      const last = rows[rows.length - 1];
-      out.push({
-        path: last.path,
-        sessionId: last.sessionId ?? null,
-        revisions: rows.length,
-        lastAt: last.at,
-        lastId: last.id,
-      });
+      const files = new Map();
+      for (const row of readIndex(dir)) {
+        const key = pathIdentity(row.path);
+        files.set(key, {
+          path: row.path, sessionId: row.sessionId ?? null,
+          revisions: (files.get(key)?.revisions ?? 0) + 1,
+          lastAt: row.at, lastId: row.id,
+        });
+      }
+      out.push(...files.values());
     } catch { /* skip unreadable dir */ }
   }
   out.sort((left, right) => String(right.lastAt).localeCompare(String(left.lastAt)));
@@ -258,11 +286,11 @@ export function listTrackedFiles(limit = 50) {
  * was not found (pruned or foreign); rows then cover recent activity.
  */
 export function revisionsSince(absolutePath, sinceId, limit = 50) {
-  const rows = readIndex(dirOf(absolutePath));
+  const rows = rowsFor(absolutePath);
   if (typeof sinceId === 'string' && sinceId.length > 0) {
     const index = rows.findIndex(row => row.id === sinceId);
     if (index >= 0) {
-      return { rows: rows.slice(index + 1).slice(-Math.max(1, limit)), knownCursor: true };
+      return { rows: rows.slice(index + 1, index + 1 + Math.max(1, limit)), knownCursor: true };
     }
     return { rows: rows.slice(-Math.max(1, limit)), knownCursor: false };
   }

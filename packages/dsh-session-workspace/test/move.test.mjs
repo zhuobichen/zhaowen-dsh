@@ -7,9 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-const here = pathToFileURL(join(process.cwd(), 'plugins', 'dsh-session-workspace')).href;
 let zstd;
 let move;
 let home;
@@ -18,8 +16,8 @@ let sessionId;
 before(async () => {
   home = mkdtempSync(join(tmpdir(), 'dsh-ws-'));
   process.env.DSH_HOME = home;
-  zstd = await import(`${here}/zstd.js`);
-  move = await import(`${here}/move.js?t=${Date.now()}`);
+  zstd = await import(`../zstd.js`);
+  move = await import(`../move.js?t=${Date.now()}`);
 
   sessionId = 'sess-test-0001';
   mkdirSync(join(home, 'work-old'), { recursive: true });

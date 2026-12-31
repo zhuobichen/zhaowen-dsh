@@ -9,9 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-const here = pathToFileURL(join(process.cwd(), 'plugins', 'dsh-session-workspace')).href;
 let m;
 let zstd;
 let home;
@@ -27,8 +25,8 @@ function artifactPath() {
 before(async () => {
   home = mkdtempSync(join(tmpdir(), 'dsh-repair-'));
   process.env.DSH_HOME = home;
-  zstd = await import(`${here}/zstd.js?t=${Date.now()}`);
-  m = await import(`${here}/move.js?t=${Date.now()}`);
+  zstd = await import(`../zstd.js?t=${Date.now()}`);
+  m = await import(`../move.js?t=${Date.now()}`);
   mkdirSync(join(home, 'work'), { recursive: true });
   const header = { ...HEADER, cwd: join(home, 'work') };
   const body = [

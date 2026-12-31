@@ -16,6 +16,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readBody } from './request-body.js'
 
 export const name = 'done-toast'
 
@@ -239,16 +240,14 @@ export function apply(ctx, config = {}) {
             const method = String(req.method ?? 'GET').toUpperCase()
 
             if (pathname === '/mode' && method === 'POST') {
-              let body = {}
+              let body
               try {
-                const raw = await new Promise((resolve) => {
-                  const chunks = []
-                  req.on('data', (chunk) => chunks.push(chunk))
-                  req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-                })
+                const raw = await readBody(req)
                 body = raw === '' ? {} : JSON.parse(raw)
-              } catch {
-                body = {}
+                if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid body')
+              } catch (error) {
+                if (!res.destroyed) json(error.status ?? 400, { ok: false, error: 'invalid request body' })
+                return
               }
               lastMode = { mode: String(body.mode ?? ''), reason: String(body.reason ?? ''), at: Date.now() }
               json(200, { ok: true, mode: lastMode })
@@ -256,16 +255,14 @@ export function apply(ctx, config = {}) {
             }
 
             if (pathname === '/shown' && method === 'POST') {
-              let body = {}
+              let body
               try {
-                const raw = await new Promise((resolve) => {
-                  const chunks = []
-                  req.on('data', (chunk) => chunks.push(chunk))
-                  req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-                })
+                const raw = await readBody(req)
                 body = raw === '' ? {} : JSON.parse(raw)
-              } catch {
-                body = {}
+                if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid body')
+              } catch (error) {
+                if (!res.destroyed) json(error.status ?? 400, { ok: false, error: 'invalid request body' })
+                return
               }
               shown.unshift({ at: Date.now(), ...body })
               while (shown.length > 20) shown.pop()

@@ -7,9 +7,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-const here = pathToFileURL(join(process.cwd(), 'plugins', 'dsh-session-workspace')).href;
 let m;
 let dir;
 let file;
@@ -20,7 +18,7 @@ const TARGET = 'D:\\总管';
 const OLD = 'E:\\CodeProject\\其余工程';
 
 before(async () => {
-  m = await import(`${here}/membership.js?t=${Date.now()}`);
+  m = await import(`../membership.js?t=${Date.now()}`);
   dir = mkdtempSync(join(tmpdir(), 'ws-member-'));
   file = join(dir, 'workspace.json');
   const state = {

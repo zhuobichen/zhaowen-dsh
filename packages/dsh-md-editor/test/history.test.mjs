@@ -5,10 +5,9 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, existsSync, appendFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 let store;
 let home;
@@ -16,7 +15,7 @@ let home;
 before(async () => {
   home = mkdtempSync(join(tmpdir(), 'mdedit-hist-'));
   process.env.DSH_HOME = home;
-  store = await import(pathToFileURL('D:/总管/plugins/dsh-md-editor/history.js').href + `?t=${Date.now()}`);
+  store = await import('../history.js' + `?t=${Date.now()}`);
 });
 
 after(() => {
@@ -151,4 +150,59 @@ test('combinedDiff spans first-before to last-after across saves', () => {
   assert.match(diff, /^-line2$/m);
   assert.match(diff, /^\+LINE2$/m);
   assert.equal(store.combinedDiff(path, []), '');
+});
+function historyDir(path) {
+  return join(home, 'plugins', 'dsh-md-editor', 'history', store.fileKeyOf(path));
+}
+
+test('a known cursor pages forward without dropping intermediate changes', () => {
+  const absolutePath = '/docs/pages.md';
+  const ids = Array.from({ length: 6 }, (_, i) =>
+    store.recordRevision({ absolutePath, before: String(i), after: String(i + 1) }));
+  const found = [];
+  let cursor = ids[0];
+  for (let n = 0; n < 4; n++) {
+    const page = store.revisionsSince(absolutePath, cursor, 2);
+    if (!page.rows.length) break;
+    found.push(...page.rows.map(row => row.id));
+    cursor = page.rows.at(-1).id;
+  }
+  assert.deepEqual(found, ids.slice(1));
+});
+
+test('bad metadata and a torn tail cannot swallow the next save', () => {
+  const absolutePath = '/docs/recover.md';
+  const first = store.recordRevision({ absolutePath, before: 'a', after: 'b' });
+  const index = join(historyDir(absolutePath), 'index.jsonl');
+  appendFileSync(index, 'null\n17\n{"id":"bad"}\n{"id":');
+  const second = store.recordRevision({ absolutePath, before: 'b', after: 'c' });
+  assert.ok(second);
+  assert.deepEqual(store.listRevisions(absolutePath).map(row => row.id), [second, first]);
+  assert.equal(store.getRevision(absolutePath, second).after, 'c');
+});
+
+test('a missing or truncated snapshot is different from a real empty file', () => {
+  const absolutePath = '/docs/broken.md';
+  const id = store.recordRevision({ absolutePath, before: '', after: '汉字' });
+  assert.equal(store.getRevision(absolutePath, id).before, '');
+  const snapshot = join(historyDir(absolutePath), id + '.after');
+  writeFileSync(snapshot, '汉');
+  assert.equal(store.getRevision(absolutePath, id), undefined);
+  unlinkSync(snapshot);
+  assert.equal(store.getRevision(absolutePath, id), undefined);
+  assert.equal(store.combinedDiff(absolutePath, [id]), '');
+});
+
+test('distinct POSIX paths sharing a legacy key never mix histories', { skip: process.platform === 'win32' }, () => {
+  const upper = '/docs/Topic.md', lower = '/docs/topic.md';
+  const first = store.recordRevision({ absolutePath: upper, before: 'start', after: 'X' });
+  for (let i = 0; i < 201; i++) {
+    store.recordRevision({ absolutePath: lower, before: String(i), after: String(i + 1) });
+  }
+  assert.equal(store.listRevisions(upper).length, 1);
+  assert.equal(store.getRevision(upper, first).after, 'X');
+  assert.equal(store.getRevision(lower, first), undefined);
+  assert.equal(store.revisionsSince(upper, first).rows.length, 0);
+  assert.equal(store.listTrackedFiles().find(row => row.path === lower).revisions, 200);
+  assert.equal(store.listTrackedFiles().find(row => row.path === upper).revisions, 1);
 });

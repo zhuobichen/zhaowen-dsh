@@ -18,6 +18,7 @@
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readBody } from './request-body.js'
 import {
   bootedAtFromUptime, describeMiss, describeMissChip, describeMissText, describeOverdueChip, describeOverdueText,
   formatDuration, formatLocalStamp,
@@ -65,23 +66,6 @@ const baseName = (p) => {
   const parts = value.split(/[\\/]/)
   return parts[parts.length - 1] || value
 }
-
-const readBody = (req, limit = 64 * 1024) =>
-  new Promise((resolve, reject) => {
-    let size = 0
-    const chunks = []
-    req.on('data', (c) => {
-      size += c.length
-      if (size > limit) {
-        reject(new Error('too large'))
-        req.destroy()
-        return
-      }
-      chunks.push(c)
-    })
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-    req.on('error', reject)
-  })
 
 const parseJsonBody = (raw) => {
   if (raw === '') return {}
@@ -432,7 +416,8 @@ export function apply(ctx) {
               }
               json(404, { ok: false, code: 'NOT_FOUND', path: pathname })
             } catch (failure) {
-              json(500, { ok: false, error: String(failure?.message ?? failure) })
+              const status = [400, 408, 413].includes(failure?.status) ? failure.status : 500
+              if (!res.destroyed) json(status, { ok: false, error: String(failure?.message ?? failure) })
             }
           },
         }),

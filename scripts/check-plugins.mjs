@@ -14,10 +14,19 @@ const ICON_LIMIT = 256 * 1024
 const problems = []
 const notes = []
 
+const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+const listed = new Set([...readme.matchAll(/^\|\s*\[.*?\]\(packages\/([^/)]+)\)/gm)].map(m => m[1]))
+for (const dir of listed) {
+  if (!existsSync(join(PACKAGES, dir, 'package.json'))) problems.push('README 指向不存在的包：' + dir)
+}
+const claimed = readme.match(/\*\*(\d+) 个包\*\*/)
+if (claimed && Number(claimed[1]) !== listed.size) problems.push('README 包数与索引不符')
+
 for (const dir of readdirSync(PACKAGES)) {
   const pkgDir = join(PACKAGES, dir)
   if (!statSync(pkgDir).isDirectory()) continue
 
+  if (!listed.has(dir)) problems.push('README 缺少包：' + dir)
   const manifestPath = join(pkgDir, 'package.json')
   if (!existsSync(manifestPath)) {
     problems.push(`${dir}: 缺少 package.json`)

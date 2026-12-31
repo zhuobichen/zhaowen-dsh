@@ -8,9 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-const here = pathToFileURL(join(process.cwd(), 'plugins', 'dsh-session-merge')).href;
 let merge;
 let zstd;
 let home;
@@ -20,8 +18,8 @@ const CWD = 'D:\\work';
 before(async () => {
   home = mkdtempSync(join(tmpdir(), 'dsh-merge-'));
   process.env.DSH_HOME = home;
-  zstd = await import(`${here}/zstd.js?t=${Date.now()}`);
-  merge = await import(`${here}/merge.js?t=${Date.now()}`);
+  zstd = await import(`../zstd.js?t=${Date.now()}`);
+  merge = await import(`../merge.js?t=${Date.now()}`);
 });
 
 after(() => {

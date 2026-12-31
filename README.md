@@ -1,6 +1,6 @@
 # zhaowen-dsh
 
-赵文自己的 **DeepSeek Harness（DSH）** 插件与工具集：**27 个包**，覆盖会话管理、沙箱与权限、生图生视频、跨工具会话迁移、远程执行、若干 MCP 桥接，以及一个 TUI 前端和一个独立终端客户端。
+赵文自己的 **DeepSeek Harness（DSH）** 插件与工具集：**44 个包**，覆盖会话管理、沙箱与权限、生图生视频、跨工具会话迁移、远程执行、若干 MCP 桥接，以及一个 TUI 前端和一个独立终端客户端。
 
 > ⚠️ **开发门禁（必读）**：[`docs/门禁-等待与取消.md`](docs/门禁-等待与取消.md)
 >
@@ -25,7 +25,6 @@
 | [`packages/dsh-term`](packages/dsh-term) | `dsh-term` | **独立的终端客户端**（不是插件）：像 Claude Code 一样住在终端的 DSH 前端 |
 | [`packages/dsh-import`](packages/dsh-import) | `@zhuobichen/dsh-import` | **DSH 插件**：把 Claude Code / Codex 的本地会话导入 DSH（扫描 + 导入 + 用 DSH 自己的还原器校验） |
 | [`packages/dsh-remote-exec`](packages/dsh-remote-exec) | `@zhuobichen/dsh-remote-exec` | **DSH 插件**：把任务推到常开的腾讯云服务器上跑——远端执行、后台作业、双向传文件 |
-| [`packages/dsh-agent-supervisor`](packages/dsh-agent-supervisor) | `@zhuobichen/dsh-agent-supervisor` | **DSH 插件**：主管 Agent，管理其它会话（派活 / 查状态 / 改名 / 记记忆），设计上没有删除能力 |
 | [`packages/dsh-agent-dispatch`](packages/dsh-agent-dispatch) | `@zhuobichen/dsh-agent-dispatch` | **DSH 插件**（纯 ESM 无构建）：判断一件事该单 Agent 做还是派子 Agent，带成本量级与渐进式披露路线 |
 | [`packages/dsh-plugin-gate`](packages/dsh-plugin-gate) | `@zhuobichen/dsh-plugin-gate` | **DSH 插件**：会话级插件闸门——默认全量注入，开闸后只注入指定插件的能力 |
 | [`packages/dsh-sandbox-grant`](packages/dsh-sandbox-grant) | `@zhuobichen/dsh-sandbox-grant` | **DSH 插件**：为指定会话切换沙箱模式（提权/降权），带审计与升级守卫；附 `host_exec`（绕过沙箱子进程隔离，按会话授权） |
@@ -42,9 +41,24 @@
 | [`packages/dsh-rea-video`](packages/dsh-rea-video) | `@zhuobichen/dsh-rea-video` | **DSH 插件**：接 rea-video CLI——逐镜头判断视频是实拍/AI/3D/代码做的，产出带证据的 report.html 与复刻方案 |
 | [`packages/dsh-design-workbench`](packages/dsh-design-workbench) | `@zhuobichen/dsh-design-workbench` | **DSH 插件**（宿主 + 客户端两半）：前端设计工作台——把本机已有的八种真实设计样式做成可横向对比的卡片（同一块迷你界面换皮），点一下复制「引用给 AI」的整段 token，或「选中它」落盘让 AI 用 `design_style` 直接读到 |
 | [`packages/dsh-mowan-console`](packages/dsh-mowan-console) | `@zhuobichen/dsh-mowan-console` | **DSH 插件**（宿主 + 客户端两半）：按**会话**软注入提示词 + 按**会话**切换模型，带「破甲工作台」Web 标签页实时显示哪个会话被改了什么；改动全部落 `changes.jsonl` 审计。不动宿主源码、不碰审批与沙箱 |
-| [`packages/dsh-one`](packages/dsh-one) | `@zhuobichen/dsh-one` | **DSH 插件**（宿主 + 客户端两半）：**一号**——DSH 的唯一入口。收下你说的事，先查会话知识图谱（标题 / 关键词 / 目录 / 摘要）挑最合适的会话派出去，再由后台监管盯着干完；新开会话必须经审批（面板按钮或 `/one allow`，命令走宿主、不经模型）。一号模式下左侧栏整条收起，已有会话退化成面板里的一份列表 |
 | [`packages/dsh-schedule-badges`](packages/dsh-schedule-badges) | `@zhuobichen/dsh-schedule-badges` | **DSH 插件**（宿主 + 客户端两半）：给「自动化任务」列表每行补 `工作区 · 会话` 徽章——投递目标与会话关联分开画（后者对应会话旁的 ⏰ 标记），不用点进去才知道任务投给谁；附 `/retarget` 管理路由，可把任务改成投给任意已有会话 |
 | [`packages/dsh-session-finder`](packages/dsh-session-finder) | `@zhuobichen/dsh-session-finder` | **DSH 插件**（宿主 + 客户端两半）：会话检索器——自建 SQLite FTS5 索引（中文 **bigram + 首字** 分词，绕开 `unicode61` 把整串汉字当一个 token 的坑）+ **JEV 判意图**（话题/原句/工具/时间窗口）→ 查询计划；BM25 × 时间衰减 × 覆盖度，按会话分组给片段。AI 侧是两层渐进式披露：`session_find`（找）→ `session_read`（读上下文）；UI 有侧栏面板与对话标签 |
+| [`packages/dsh-ai-workbench`](packages/dsh-ai-workbench) | `@zhuobichen/dsh-ai-workbench` | AI 工作台，浏览 Agent 架构模式和设计资料 |
+| [`packages/dsh-code-workbench`](packages/dsh-code-workbench) | `@zhuobichen/dsh-code-workbench` | 代码工作台，整理架构、工程实践与代码风格 |
+| [`packages/dsh-command-clear`](packages/dsh-command-clear) | `@zhuobichen/dsh-command-clear` | 通过 `/clear` 清空当前会话的模型上下文 |
+| [`packages/dsh-done-toast`](packages/dsh-done-toast) | `@zhuobichen/dsh-done-toast` | 会话完成通知，点击可回到对应会话 |
+| [`packages/dsh-favorite-sessions`](packages/dsh-favorite-sessions) | `@zhuobichen/dsh-favorite-sessions` | 标记常用和不常用会话，方便在侧栏筛选 |
+| [`packages/dsh-folder-ref`](packages/dsh-folder-ref) | `@zhuobichen/dsh-folder-ref` | 在浏览器的输入框中插入本地文件夹引用 |
+| [`packages/dsh-md-editor`](packages/dsh-md-editor) | `@zhuobichen/dsh-md-editor` | 在文档预览区编辑并保存 Markdown 和文本 |
+| [`packages/dsh-paper-workbench`](packages/dsh-paper-workbench) | `@zhuobichen/dsh-paper-workbench` | 按论文工作流程整理本机 Skill、MCP 和插件 |
+| [`packages/dsh-ppt-workbench`](packages/dsh-ppt-workbench) | `@zhuobichen/dsh-ppt-workbench` | PPT 设计工作台，收录页面、图像与视觉规范 |
+| [`packages/dsh-qq-panel`](packages/dsh-qq-panel) | `dsh-qq-panel` | 朝闻录，展示 qchat-cli 状态和资料 |
+| [`packages/dsh-session-merge`](packages/dsh-session-merge) | `@zhuobichen/dsh-session-merge` | 按顺序将两个会话的记录合并到新会话 |
+| [`packages/dsh-session-ops`](packages/dsh-session-ops) | `@zhuobichen/dsh-session-ops` | 会话运维，整合原 dsh-one 与 dsh-agent-supervisor 的派活、审批和进度管理 |
+| [`packages/dsh-session-workspace`](packages/dsh-session-workspace) | `@zhuobichen/dsh-session-workspace` | 检查会话的工作区归属并迁移到新目录 |
+| [`packages/dsh-tencent-docs-doc`](packages/dsh-tencent-docs-doc) | `tencent-docs-doc` | 腾讯文档文字模块，提供 doc.* 工具 |
+| [`packages/dsh-tencent-docs-index`](packages/dsh-tencent-docs-index) | `tencent-docs-index` | 腾讯文档工具索引，按需选择并调用具体工具 |
+| [`packages/dsh-writing-workbench`](packages/dsh-writing-workbench) | `@zhuobichen/dsh-writing-workbench` | 按题材浏览写作参考和技法 |
 
 带界面的插件是**一个包两半**：宿主半身（`main` / `exports["."]`）算数，客户端半身（`exports["./client"]` +
 `dsh.client.platform=web`）画界面。两半在同一个包里，**装一次就够**——DSH 会从同一个 manifest 里

@@ -4,12 +4,18 @@ on:
   push:
     paths:
       - 'packages/**'
+      - 'README.md'
       - 'scripts/check-plugins.mjs'
+      - 'scripts/request-body.test.mjs'
+      - 'scripts/check-await-safety.mjs'
       - '.github/workflows/plugins-ci.yml'
   pull_request:
     paths:
       - 'packages/**'
+      - 'README.md'
       - 'scripts/check-plugins.mjs'
+      - 'scripts/request-body.test.mjs'
+      - 'scripts/check-await-safety.mjs'
       - '.github/workflows/plugins-ci.yml'
   workflow_dispatch:
 
@@ -34,3 +40,15 @@ jobs:
 
       - name: manifest / 图标 / README 体检
         run: node scripts/check-plugins.mjs
+
+      - name: 等待超时与取消检查
+        run: node scripts/check-await-safety.mjs
+
+      - name: 离线回归测试
+        run: >-
+          node --test scripts/request-body.test.mjs
+          packages/dsh-session-merge/test/*.test.mjs
+          packages/dsh-session-workspace/test/*.test.mjs
+          packages/dsh-schedule-badges/test/*.test.mjs
+          packages/dsh-import/test/fork-closers.test.mjs
+          packages/dsh-md-editor/test/history.test.mjs
